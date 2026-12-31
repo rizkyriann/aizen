@@ -1,0 +1,110 @@
+# 06 · Standalone package API
+
+[PRD](../PRD.md) · [Route ownership](compatibility-and-conflict-management.md) · [Synthetic fixtures](scenario-library.md)
+
+**Status:** local alpha. `aizen` is a package self-reference pending availability and publication review. Use the [local build](../README.md). Both exports are ESM. Express is an optional peer, required by the host application using the adapter.
+
+## Express integration
+
+Suppose an application uses `/api/v1` and its owner has verified that `/internal` is free of host handlers, fallback ownership, proxy rewrites and static assets. The example assumes `app`, `apiRouter` and `notFoundHandler` already exist. Existing global security controls stay in place.
+
+```typescript
+import { createAizen } from "aizen";
+import { expressAdapter } from "aizen/express";
+
+const decoys = createAizen({
+  enabled: process.env.AIZEN_ENABLED === "true",
+  routing: {
+    mode: "namespace",
+    namespace: "/internal",
+    ownershipReviewed: true,
+    protectedPaths: ["/api/v1"]
+  },
+  scenario: "orchid-v1",
+  behavior: "linked"
+});
+
+app.use("/api/v1", apiRouter);
+// Register all other legitimate handlers before the adapter.
+app.use(expressAdapter(decoys));
+app.use(notFoundHandler);
+```
+
+The application reads its optional environment switch. AIZEN requires no environment variables. Setting `ownershipReviewed` is an owner assertion after review, never an automatic scan. `protectedPaths` adds local exclusions. It cannot prove there are no dynamic routes. Before deployment, inspect `decoys.status()` during startup and run route parity tests against the actual host.
+
+For individual reservations, replace the `routing` object with this example. Only these two installed resources may activate; optional links to other views disappear.
+
+```json
+{
+  "mode": "explicit",
+  "ownershipReviewed": true,
+  "routes": [
+    {"method": "GET", "path": "/internal"},
+    {"method": "GET", "path": "/internal/catalog"}
+  ]
+}
+```
+
+## Public surface
+
+| Operation | Alpha contract |
+|---|---|
+| `createAizen(options?)` | Validate local options and installed fixtures, construct a scoped instance, and return an inactive instance with a bounded reason on invalid setup. No network or database work. |
+| `expressAdapter(instance)` | Return middleware for a single trusted host scope. No listener, global patch, authentication hook or body parser. |
+| `instance.status()` | Return a read-only copy of aggregate local status and bounded manifest issues. Never expose a public diagnostic route automatically. |
+| `instance.disable()` | Idempotently stop admissions and invalidate state. New requests pass through. Drain admitted work before changing route ownership. |
+
+For initial simplicity there is no in-place re-enable or configuration mutation. To re-enable, review the latest ownership inventory, construct a fresh instance and redeploy the adapter. Rollback may also remove the middleware and dependency entirely.
+
+## Options
+
+| Field | Default | Contract |
+|---|---|---|
+| `enabled` | `false` | Explicit boolean. When false, validate locally and serve no responses. |
+| `routing.mode` | `explicit` | `explicit` or `namespace`; mutually exclusive forms. |
+| `routing.ownershipReviewed` | `false` | Required true for activation. Review the host, scope and proxy behavior outside the package. |
+| `routing.routes` | `[]` | Explicit mode only; exact GET/path pairs from the installed manifest. |
+| `routing.namespace` | Unset | Namespace mode only; one dedicated non-root prefix matched on a full segment boundary. No automatic remapping of fixture paths. |
+| `routing.protectedPaths` | `[]` | Exact static paths and their descendants excluded across all methods. No pattern syntax. Deny takes precedence. |
+| `scenario` | `orchid-v1` | Installed, reviewed synthetic manifest ID. Unknown IDs leave the instance inactive. |
+| `behavior` | `linked` for the MVP | `static` or `linked`. `adaptive` is reserved for an opt-in experimental build and must be rejected when unsupported. |
+| `session.maxSessions` | `1000` | Positive integer, at most 1,000. |
+| `session.idleMs` | `900000` | Positive integer up to 15 minutes, at most `absoluteMs`. |
+| `session.absoluteMs` | `3600000` | Positive integer up to one hour. |
+| `session.cookieName` | Unset | Opt into linked session continuity only after reserving a unique cookie name matching `aizen_` plus 1–48 ASCII letters, digits, hyphens or underscores. Requires namespace mode. |
+
+Without a cookie name, linked views retain their navigation and stay stateless. With a name, continuity requires a secure request, an exclusive namespace with no protected descendants, and an absolute lifetime of at least one second. Missing or unsafe context produces a stateless view. The adapter checks for an already staged host cookie with that name. The owner must still verify cookie ownership and configure trusted proxies correctly. Only `GET` is supported.
+
+`instance.dispatch` is the internal adapter boundary. The Express adapter owns method, protocol, framing, response and mount checks. Applications should mount the adapter instead of wiring incoming URLs directly to this lower-level method.
+
+Use case-sensitive absolute ASCII paths up to 256 bytes. Reject unsupported keys, malformed types, wildcard reservations, `/` as a namespace, duplicate entries and mutually incompatible options. A review with no eligible resources cannot enable a handler. Local limits may only be reduced. No server URL, API key, model provider, production data adapter or arbitrary executable policy option is accepted.
+
+## Example status
+
+For the enabled namespace example with all five installed resources available:
+
+```json
+{
+  "state": "active",
+  "mode": "namespace",
+  "manifest": "orchid-v1",
+  "behavior": "linked",
+  "registered": 5,
+  "active": 5,
+  "withheld": 0,
+  "conflicts": 0,
+  "issues": [],
+  "sessions": {"current": 0, "expired": 0, "evicted": 0}
+}
+```
+
+`registered` counts distinct manifest keys examined. `active + withheld = registered`. `conflicts` counts directly conflicting keys among withheld entries; an intentionally unapproved resource is not a conflict. The explicit example has 2 active and 3 withheld resources. Count each shared resource once. For invalid manifests with no valid registry, all gauges are zero and `issues` explains the failure.
+
+| State | Meaning |
+|---|---|
+| `disabled` | Explicitly off, shut down or invalid setup. |
+| `validation_only` | Enabled but review or reservations are missing. |
+| `active` | All eligible requested resources are active. |
+| `degraded` | A conflict or unresolved dependency withdrew requested resources; the safe remainder may be empty. |
+
+Each issue contains a controlled reason and, when known, a synthetic resource ID. Diagnostic counters are aggregate and process-local. The host may inspect them without collecting visitor activity. No network interface is exposed. See the [conflict reason catalog](compatibility-and-conflict-management.md).
