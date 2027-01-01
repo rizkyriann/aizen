@@ -13,6 +13,13 @@ export interface View {
   action: string;
   first: string;
   returning: string;
+  service?: {
+    level: number;
+    index: number;
+    targets: readonly number[];
+    /** First and returning bodies interleaved for each rotation. */
+    variants: readonly string[];
+  };
 }
 
 function verify(resources: readonly Resource[]) {
@@ -70,16 +77,25 @@ export function compileRegistry(config: Config, resources: readonly Resource[]) 
   if (config.reviewed && !selected.size && !issues.length) issues.push({ reason: "outside_reservation" });
 
   let bytes = 0;
+  const indices = new Map([...selected.keys()].map((id, index) => [id, index]));
   for (const resource of selected.values()) {
-    const { id, action, path, title, summary, project } = resource;
-    const links = resource.links.flatMap(key => {
-      const target = selected.get(key);
-      return target ? [{ title: target.title, href: target.path }] : [];
+    const { id, action, path, title, summary, project, service } = resource;
+    const dependencies = resource.links.filter(key => selected.has(key));
+    const links = dependencies.map(key => {
+      const target = selected.get(key)!;
+      return { title: target.title, href: target.path };
     });
-    function prepare(revisited: boolean) {
+    const data = service && {
+      ...service,
+      manifest: {
+        ...service.manifest, dependencies,
+        metadata: { reasons: Object.fromEntries(dependencies.map(key => [key, service.manifest.metadata.reasons[key]])) }
+      }
+    };
+    function prepare(revisited: boolean, order = links) {
       const payload = config.behavior === "static"
         ? { title, summary, project }
-        : { title, summary, project, links, revisited };
+        : { title, summary, project, links: order, revisited, service: data };
       const body = JSON.stringify(payload);
       const size = Buffer.byteLength(body);
       bytes += size;
@@ -87,7 +103,20 @@ export function compileRegistry(config: Config, resources: readonly Resource[]) 
       return body;
     }
     const first = prepare(false);
-    views.set(path, { id, action, first, returning: config.behavior === "static" ? first : prepare(true) });
+    const returning = config.behavior === "static" ? first : prepare(true);
+    const view: View = { id, action, first, returning };
+    if (service) {
+      const variants = [first, returning];
+      for (let i = 1; i < links.length; i++) {
+        const order = [...links.slice(i), ...links.slice(0, i)];
+        variants.push(prepare(false, order), prepare(true, order));
+      }
+      view.service = {
+        level: service.level, index: indices.get(id)!,
+        targets: dependencies.map(key => indices.get(key)!), variants
+      };
+    }
+    views.set(path, view);
   }
   return { views, conflicts, issues, registered: resources.length };
 }

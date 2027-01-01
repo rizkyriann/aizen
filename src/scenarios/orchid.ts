@@ -1,3 +1,5 @@
+import type { ServiceData } from "./services.js";
+
 export interface Resource {
   id: string;
   path: string;
@@ -8,6 +10,7 @@ export interface Resource {
   links: readonly string[];
   requires: readonly string[];
   project?: typeof project;
+  service?: ServiceData;
 }
 
 // All identities, dates and activity below are fictional and local to this fixture.
