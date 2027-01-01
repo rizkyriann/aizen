@@ -112,7 +112,7 @@ Return a fixed 503 for admitted over-budget work. Hard CPU and RSS isolation
 requires process/container controls; JS deadlines cannot interrupt synchronous
 work. No unbounded queues or persisted visitor history.
 
-## Observation and delivery
+## Observation and local logging
 
 Compute counts, unique visits, edge traversals, repeats, intervals, sequences,
 duration and local challenge attempts. Use transparent descriptive rules:
@@ -125,10 +125,10 @@ session ID where available, resource ID, mechanism, stage/level, counts and
 labels). Never include cookies, answers, payloads, request headers or raw URLs.
 Bound queue to 128 events of 1 KiB each, drop newest and count drops. Defer
 delivery outside dispatch, one in flight per instance, no retries. Provide JSON
-lines, RFC 5424 formatting, a trusted custom handler and optional fixed HTTPS
-webhook with operator-controlled allowlist, no redirects and 2 s timeout.
-Use host egress controls. Respect stream backpressure. Catch sink failures;
-disable clears pending data and aborts active webhook delivery. Slow synchronous
+lines to a local stream or invoke a trusted in-process callback. AIZEN has
+no network transport or SIEM integration. Respect stream backpressure and
+catch sink failures. Disable clears pending data and signals cancellation
+to the active handler without closing host-owned streams. Slow synchronous
 custom code can stall Node; require nonblocking handlers. No delivery from
 the offline simulation beyond an in-memory observer.
 
@@ -141,7 +141,7 @@ the offline simulation beyond an in-memory observer.
 3. Run offline transform vectors, replay and invalid submissions; advance
    10,000 stages while asserting bounded retained state and lazy creation.
 4. Verify event redaction, queue saturation, sink failures, shutdown and
-   webhook restrictions with injected transports. Test example integrations
+   operation with outbound networking disabled. Test example integrations
    and inspect the packed consumer for entry-point separation.
 5. Run typecheck, Vitest, build, package smoke and loopback benchmark. Add
    reproducible benchmark output for graph and challenge latency (median/p95),
