@@ -158,6 +158,32 @@ it("aborts a stalled stream and clears pending work without closing it", async (
   expect(sink).toHaveBeenCalledTimes(1);
 });
 
+it.each([false, true])("handles errors after delayed destruction (cancel pending write: %s)", async cancel => {
+  let failWrite!: () => void;
+  let finishDestroy!: () => void;
+  const stream = new Writable({
+    highWaterMark: 1,
+    write(_, __, done) { failWrite = () => done(Error("late write failure")); },
+    destroy(error, done) { finishDestroy = () => done(error); }
+  });
+  const app = start(jsonLogger(stream));
+  app.dispatch(root);
+  await turn();
+  if (cancel) app.disable();
+  failWrite();
+  await turn();
+  await turn();
+  // Releasing _destroy without an error listener would crash the process.
+  expect(stream.listenerCount("error")).toBeGreaterThan(0);
+  finishDestroy();
+  await turn();
+  expect(stream.closed).toBe(true);
+  expect(stream.listenerCount("error")).toBe(0);
+  expect(stream.listenerCount("close")).toBe(0);
+  expect(stream.listenerCount("drain")).toBe(0);
+  expect(app.status().telemetry.dropped).toBe(cancel ? 0 : 1);
+});
+
 it("contains write errors and callback failures without retries", async () => {
   const stream = new Writable({ write(_, __, done) { done(Error("write failed")); } });
   const sink = vi.fn<Sink>().mockImplementationOnce(jsonLogger(stream))
