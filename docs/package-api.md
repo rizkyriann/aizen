@@ -128,18 +128,18 @@ Use case-sensitive absolute ASCII paths up to 256 bytes. Reject unsupported keys
 
 ## Public decoding challenge
 
-Enable `decoding: { enabled: true, maxLayers: 3, maxAttempts: 3 }` alongside
+Enable `decoding: { enabled: true, maxLayers: 10, maxAttempts: 3 }` alongside
 `scenario: "orchid-services-v1"`, `behavior: "adaptive"` and
-`session: { cookieName: "aizen_orchid" }`. Each limit accepts integers 1–3,
-default 3. Missing cookie configuration or incompatible modes disable the
+`session: { cookieName: "aizen_orchid" }`. `maxLayers` sets the exact depth
+(integer 1–10, default 10). `maxAttempts` accepts integers 1–3, default 3.
+Missing cookie configuration or incompatible modes disable the
 instance. Use HTTPS and an exclusive reviewed namespace. When cookie
 continuity is unavailable the normal directory has no challenge.
 
 1. GET the directory (including any route mapping). The optional `challenge`
    has `status: "open"`, `payload`, `decode`, `remaining` and `answerHeader`.
    Apply `decode` in order to obtain a synthetic 16-character lowercase hex
-   label. The three-layer sequence is hex decoding, string reversal and Base64
-   decoding. The result is plain text.
+   label. Use the listed order directly; each step returns ASCII text.
 2. Repeat that GET with the session cookie and `X-Aizen-Answer: <label>`.
    The Express adapter accepts the header on the existing body-free route.
    No query parameter or request body is used. Missing answers cost no attempt.
@@ -149,6 +149,17 @@ continuity is unavailable the normal directory has no challenge.
    session. No additional resources, privileges or challenges are unlocked.
    An expired cookie starts a fresh session; the first request only issues
    the challenge. Existing visit limits apply to all requests.
+
+Depths 4–10 randomize the operations once per session. The payload (at most
+512 ASCII bytes) and steps stay fixed across retries. Consecutive challenges
+issued by one store have different sequences; sequences can recur later or
+in another instance. For legacy clients set `maxLayers: 3` explicitly. Depths
+1–3 apply the last 1–3 steps of `["hex", "reverse", "base64"]`.
+
+Decode `hex` and `base64` normally. `base64url` and RFC 4648 `base32`
+(uppercase alphabet A–Z, 2–7) omit padding. `reverse` reverses the string,
+`swapcase` switches ASCII letter case, `rot13` rotates letters by 13 within
+each case, and `rot47` rotates characters `!` through `~` by 47.
 
 Optional local `service_visit` events include `decoding` on transitions:
 `issued`, `incorrect`, `solved` or `exhausted`. AIZEN never logs the label,

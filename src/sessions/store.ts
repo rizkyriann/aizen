@@ -36,6 +36,7 @@ export class SessionStore {
   private readonly active = new Map<string, Session>();
   private expired = 0;
   private evicted = 0;
+  private lastDecode?: readonly string[];
 
   constructor(
     private readonly limits: Config["session"],
@@ -94,11 +95,11 @@ export class SessionStore {
     const key = handle === null ? undefined : state ? handle : randomBytes(24).toString("base64url");
     if (state?.challenge) session.challenge = state.challenge;
     if (key && observation && this.decoding && view.service?.level === 0) {
-      const step = advance(session.challenge, this.decoding, answer);
+      const step = advance(session.challenge, this.decoding, answer, this.lastDecode);
       session.challenge = step.state;
       if (step.event) observation.decoding = step.event;
       const directory = JSON.parse(result.body);
-      directory.challenge = present(step.state, this.decoding.maxLayers);
+      directory.challenge = present(step.state);
       result.body = JSON.stringify(directory);
       if (Buffer.byteLength(result.body) > MAX_RESPONSE) {
         return { status: 503, body: '{"error":"unavailable"}' };
@@ -120,6 +121,9 @@ export class SessionStore {
       }
       this.prune(time, view.service ? 8 : maxSessions);
       this.commit(key, session, state);
+      if (observation?.decoding === "issued" && session.challenge?.status === "open") {
+        this.lastDecode = session.challenge.encoded.decode;
+      }
     }
     if (observation && this.onObservation) {
       try {

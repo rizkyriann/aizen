@@ -151,7 +151,7 @@ export function validate(options: AizenOptions) {
     const input = options.decoding;
     checkKeys(input, ["enabled", "maxLayers", "maxAttempts"]);
     requireValid(typeof input.enabled === "boolean");
-    const maxLayers = limit(input.maxLayers, 3);
+    const maxLayers = limit(input.maxLayers, 10);
     const maxAttempts = limit(input.maxAttempts, 3);
     if (input.enabled) {
       requireValid(behavior === "adaptive" && cookieName !== undefined && absoluteMs >= 1000);

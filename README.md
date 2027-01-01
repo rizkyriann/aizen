@@ -103,10 +103,11 @@ On an exclusive HTTPS namespace, add the following options to the adaptive
 
 ```js
 session: { cookieName: "aizen_orchid" },
-decoding: { enabled: true, maxLayers: 3, maxAttempts: 3 },
+decoding: { enabled: true, maxLayers: 10, maxAttempts: 3 },
 ```
 
 The directory offers one small synthetic challenge per tracked session.
+Depths 4–10 are randomized once per session (default 10); 1–3 retain the original sequences.
 Return the decoded label in `X-Aizen-Answer` on a subsequent GET to the same
 directory with the cookie. Solving it or exhausting attempts ends the challenge.
 Ordinary links remain available. Plain HTTP and stateless visits omit the field.
