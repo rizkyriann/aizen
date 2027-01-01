@@ -1,7 +1,7 @@
 import type { Observation } from "../detection/behavior.js";
 import type { SecurityEvent, Sink } from "../telemetry.js";
 
-type Metrics = Pick<Observation, "level" | "visits" | "distinct" | "edges" | "repeats" | "maxLevel" | "labels">;
+type Metrics = Pick<Observation, "level" | "visits" | "distinct" | "edges" | "repeats" | "maxLevel" | "labels" | "decoding">;
 
 export class EventQueue {
   private readonly pending: SecurityEvent[] = [];
@@ -21,6 +21,7 @@ export class EventQueue {
     const event: SecurityEvent = {
       name: "service_visit", timestamp: Math.floor(Date.now() / 1000),
       ...(correlationId ? { correlationId } : {}),
+      ...(observation.decoding ? { decoding: observation.decoding } : {}),
       resourceId, mechanism: "adaptive", level, visits, distinct, edges, repeats, maxLevel,
       labels: Object.freeze([...labels])
     };

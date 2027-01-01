@@ -114,6 +114,7 @@ For initial simplicity there is no in-place re-enable or configuration mutation.
 | `behavior` | `linked` | Original: `static` or `linked`. Services: `linked` or `adaptive`. |
 | `graph` | Services only | `seed` defaults to `orchid` (1–64 ASCII letters, digits, `_` or `-`). Positive integer `maxNodes`, `depth`, `branching` default to 12, 3, 3 with ceilings 32, 6, 4. |
 | `telemetry` | Off | Adaptive services only. Supply `{ sink }` for local delivery. |
+| `decoding` | Off | Adaptive services with secure continuity only. One optional challenge per session. |
 | `session.maxSessions` | `1000` | Positive integer, at most 1,000. |
 | `session.idleMs` | `900000` | Positive integer up to 15 minutes, at most `absoluteMs`. |
 | `session.absoluteMs` | `3600000` | Positive integer up to one hour. |
@@ -124,6 +125,37 @@ Without a cookie name, linked views retain their navigation and stay stateless. 
 `instance.dispatch` is the internal adapter boundary. The Express adapter owns method, protocol, framing, response and mount checks. Applications should mount the adapter instead of wiring incoming URLs directly to this lower-level method.
 
 Use case-sensitive absolute ASCII paths up to 256 bytes. Reject unsupported keys, malformed types, wildcard reservations, `/` as a namespace, duplicate entries and mutually incompatible options. A review with no eligible resources cannot enable a handler. Local limits may only be reduced. No server URL, API key, model provider, production data adapter or arbitrary executable policy option is accepted.
+
+## Public decoding challenge
+
+Enable `decoding: { enabled: true, maxLayers: 3, maxAttempts: 3 }` alongside
+`scenario: "orchid-services-v1"`, `behavior: "adaptive"` and
+`session: { cookieName: "aizen_orchid" }`. Each limit accepts integers 1–3,
+default 3. Missing cookie configuration or incompatible modes disable the
+instance. Use HTTPS and an exclusive reviewed namespace. When cookie
+continuity is unavailable the normal directory has no challenge.
+
+1. GET the directory (including any route mapping). The optional `challenge`
+   has `status: "open"`, `payload`, `decode`, `remaining` and `answerHeader`.
+   Apply `decode` in order to obtain a synthetic 16-character lowercase hex
+   label. The three-layer sequence is hex decoding, string reversal and Base64
+   decoding. The result is plain text.
+2. Repeat that GET with the session cookie and `X-Aizen-Answer: <label>`.
+   The Express adapter accepts the header on the existing body-free route.
+   No query parameter or request body is used. Missing answers cost no attempt.
+   Each supplied mismatch on an open challenge consumes one attempt.
+3. A match yields `{"status":"solved"}`; the final mismatch yields
+   `{"status":"exhausted"}` in `challenge`. Both states persist for the
+   session. No additional resources, privileges or challenges are unlocked.
+   An expired cookie starts a fresh session; the first request only issues
+   the challenge. Existing visit limits apply to all requests.
+
+Optional local `service_visit` events include `decoding` on transitions:
+`issued`, `incorrect`, `solved` or `exhausted`. AIZEN never logs the label,
+payload or submitted value. Configure upstream logging to redact the header
+and session cookies. Results describe an interaction; they cannot establish
+whether a human or software completed it. The separate multi-stage simulator
+remains outside the npm package.
 
 ## Example status
 

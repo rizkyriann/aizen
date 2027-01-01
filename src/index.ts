@@ -30,7 +30,7 @@ export interface Aizen {
   status(): AizenStatus;
   disable(): void;
   /** Adapter boundary, after method, framing and host ownership checks. */
-  dispatch(path: string, readSecureCookie?: (name: string) => string | undefined):
+  dispatch(path: string, readSecureCookie?: (name: string) => string | undefined, answer?: string):
     DispatchResult | undefined;
 }
 
@@ -56,7 +56,7 @@ export function createAizen(options: AizenOptions = {}): Aizen {
   const { views, registered, conflicts, issues, routes } = registry;
   const { mode, behavior, namespace } = config;
   const queue = config.sink && new EventQueue(config.sink);
-  const store = new SessionStore(config.session, undefined, behavior, queue?.observe);
+  const store = new SessionStore(config.session, undefined, behavior, queue?.observe, config.decoding);
   const admission = config.graph && new Admission();
   // Never broaden a cookie over a protected child or a disjoint set of paths.
   const { cookieName } = config.session;
@@ -86,7 +86,7 @@ export function createAizen(options: AizenOptions = {}): Aizen {
       store.clear();
       queue?.disable();
     },
-    dispatch(path, readSecureCookie) {
+    dispatch(path, readSecureCookie, answer) {
       if (state !== "active" && state !== "degraded") return;
       const view = views.get(path);
       if (!view) return;
@@ -102,7 +102,7 @@ export function createAizen(options: AizenOptions = {}): Aizen {
         if (!views.has(path)) return;
       }
       try {
-        if (admission) return store.visit(view, cookie, cookiePath, started);
+        if (admission) return store.visit(view, cookie, cookiePath, started, answer);
         if (cookie !== undefined) return store.visit(view, cookie, cookiePath);
       } catch {
         if (admission) return { status: 503, body: '{"error":"unavailable"}' };

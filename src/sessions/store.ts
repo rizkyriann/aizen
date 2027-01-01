@@ -1,6 +1,7 @@
 import { randomBytes } from "node:crypto";
 import { performance } from "node:perf_hooks";
-import type { Behavior, Config } from "../config.js";
+import { MAX_RESPONSE, type Behavior, type Config } from "../config.js";
+import { advance, present, type ChallengeState } from "./decoding.js";
 import { observe, type Observation, type Visit } from "../detection/behavior.js";
 import { limited, type DispatchResult } from "./budget.js";
 import type { View } from "../routing/registry.js";
@@ -11,6 +12,7 @@ interface Session {
   recent: string[];
   history: Visit[];
   correlationId?: string;
+  challenge?: ChallengeState;
 }
 
 // Return undefined for an absent cookie and null for an ambiguous cookie.
@@ -39,7 +41,8 @@ export class SessionStore {
     private readonly limits: Config["session"],
     private readonly now: () => number = () => performance.now(),
     private readonly behavior: Behavior = "linked",
-    private readonly onObservation?: (observation: Observation, resourceId: string, correlationId?: string) => void
+    private readonly onObservation?: (observation: Observation, resourceId: string, correlationId?: string) => void,
+    private readonly decoding?: Config["decoding"]
   ) {}
 
   private remove(key: string) {
@@ -62,7 +65,7 @@ export class SessionStore {
     }
   }
 
-  visit(view: View, header?: string, path?: string, started = this.now()): DispatchResult {
+  visit(view: View, header?: string, path?: string, started = this.now(), answer?: string): DispatchResult {
     const { cookieName, idleMs, absoluteMs, maxSessions } = this.limits;
     const handle = cookieName && path && header !== undefined && absoluteMs >= 1000
       ? readHandle(header, cookieName) : null;
@@ -89,6 +92,18 @@ export class SessionStore {
       session.recent = [...(state?.recent.slice(-15) ?? []), view.id];
     }
     const key = handle === null ? undefined : state ? handle : randomBytes(24).toString("base64url");
+    if (state?.challenge) session.challenge = state.challenge;
+    if (key && observation && this.decoding && view.service?.level === 0) {
+      const step = advance(session.challenge, this.decoding, answer);
+      session.challenge = step.state;
+      if (step.event) observation.decoding = step.event;
+      const directory = JSON.parse(result.body);
+      directory.challenge = present(step.state, this.decoding.maxLayers);
+      result.body = JSON.stringify(directory);
+      if (Buffer.byteLength(result.body) > MAX_RESPONSE) {
+        return { status: 503, body: '{"error":"unavailable"}' };
+      }
+    }
     if (key && observation && this.onObservation) {
       session.correlationId = state?.correlationId ?? randomBytes(16).toString("hex");
     }

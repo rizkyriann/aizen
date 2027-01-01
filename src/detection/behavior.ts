@@ -18,6 +18,7 @@ export interface Visit extends Counts {
 }
 
 export interface Observation extends Counts {
+  decoding?: import("../sessions/decoding.js").DecodingEvent;
   visit: Visit;
   level: number;
   repeats: number;

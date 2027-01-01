@@ -39,12 +39,13 @@ export function expressAdapter(instance: Aizen): RequestHandler {
     try {
       const path = candidatePath(req);
       if (path !== undefined) {
+        const answer = req.headers["x-aizen-answer"];
         response = instance.dispatch(path, name => {
           if (!req.secure) return;
           const existing = res.getHeader("Set-Cookie");
           if (existing && [existing].flat().some(v => String(v).trimStart().startsWith(name + "="))) return;
           return req.headers.cookie ?? "";
-        });
+        }, typeof answer === "string" ? answer : undefined);
       }
     } catch {
       // Never catch exceptions from the downstream application.

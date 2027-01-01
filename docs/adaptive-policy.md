@@ -18,6 +18,10 @@ Without secure continuity every visit stands alone. Each instance admits at most
 
 The observer derives visits, distinct resources, repeats, traversed edges, maximum level, elapsed time and recent intervals from bounded session state. Three consecutive dependency edges yield `chain_exploration`; three visits to any one resource in the last four observations yield `repetition`. These labels describe navigation only. They never identify a visitor, change authorization or trigger blocking. The optional [local projection](package-api.md) omits sequences, intervals and durations.
 
+The optional [public decoding challenge](package-api.md#public-decoding-challenge)
+is a single session-scoped directory field with at most three attempts. It
+does not gate links or change their selection. Leave it off for matched comparisons.
+
 ## Checkout-only simulation
 
 Run `npm test -- tests/simulation.test.ts` for replay and boundary examples or `npm run bench` after building for interleaved runs. In a local TypeScript test:

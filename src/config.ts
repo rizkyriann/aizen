@@ -20,6 +20,7 @@ export interface AizenOptions {
   scenario?: "orchid-v1" | "orchid-services-v1";
   graph?: Partial<GraphOptions>;
   behavior?: Behavior;
+  decoding?: { enabled: boolean; maxLayers?: number; maxAttempts?: number };
   telemetry?: { sink: Sink };
   session?: {
     maxSessions?: number;
@@ -59,7 +60,7 @@ function limit(value: number | undefined, ceiling: number, fallback = ceiling): 
 }
 
 export function validate(options: AizenOptions) {
-  checkKeys(options, ["enabled", "routing", "scenario", "behavior", "session", "graph", "telemetry"]);
+  checkKeys(options, ["enabled", "routing", "scenario", "behavior", "session", "graph", "telemetry", "decoding"]);
   const { enabled = false, routing = {}, scenario = "orchid-v1",
     behavior = "linked", session = {} } = options;
   requireValid(typeof enabled === "boolean");
@@ -145,9 +146,21 @@ export function validate(options: AizenOptions) {
     requireValid(typeof cookieName === "string" && /^aizen_[A-Za-z0-9_-]{1,48}$/.test(cookieName));
     requireValid(behavior !== "static" && namespace !== undefined);
   }
+  let decoding: { maxLayers: number; maxAttempts: number } | undefined;
+  if ("decoding" in options) {
+    const input = options.decoding;
+    checkKeys(input, ["enabled", "maxLayers", "maxAttempts"]);
+    requireValid(typeof input.enabled === "boolean");
+    const maxLayers = limit(input.maxLayers, 3);
+    const maxAttempts = limit(input.maxAttempts, 3);
+    if (input.enabled) {
+      requireValid(behavior === "adaptive" && cookieName !== undefined && absoluteMs >= 1000);
+      decoding = { maxLayers, maxAttempts };
+    }
+  }
   return {
     enabled, scenario, graph, behavior, sink, mode, namespace, paths, protectedPaths: [...protectedPaths],
-    basePath, routeMap, hostPaths, onConflict,
+    basePath, routeMap, hostPaths, onConflict, decoding,
     reviewed: ownershipReviewed && (namespace !== undefined || paths.size > 0),
     session: { cookieName, idleMs, absoluteMs, maxSessions: limit(session.maxSessions, 1000) }
   };

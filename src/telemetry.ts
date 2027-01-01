@@ -1,6 +1,7 @@
 import type { Writable } from "node:stream";
 
 export interface SecurityEvent {
+  decoding?: import("./sessions/decoding.js").DecodingEvent;
   name: "service_visit";
   timestamp: number;
   correlationId?: string;

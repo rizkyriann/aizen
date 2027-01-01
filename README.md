@@ -96,6 +96,22 @@ logic. Use separate instances for independent trusted scopes.
 
 No database, remote service, API key, model, account or runtime dependency beyond the host framework is required. The package uses logical isolation inside Node.js; it is not a sandbox for untrusted code.
 
+### Optional public decoding challenge
+
+On an exclusive HTTPS namespace, add the following options to the adaptive
+`createAizen` configuration above. Reserve an unused cookie name first.
+
+```js
+session: { cookieName: "aizen_orchid" },
+decoding: { enabled: true, maxLayers: 3, maxAttempts: 3 },
+```
+
+The directory offers one small synthetic challenge per tracked session.
+Return the decoded label in `X-Aizen-Answer` on a subsequent GET to the same
+directory with the cookie. Solving it or exhausting attempts ends the challenge.
+Ordinary links remain available. Plain HTTP and stateless visits omit the field.
+See the [protocol](https://github.com/rizkyriann/aizen/blob/HEAD/docs/package-api.md#public-decoding-challenge).
+
 ## Verify
 
 ```sh
