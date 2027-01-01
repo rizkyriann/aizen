@@ -3,8 +3,8 @@ import { afterEach, expect, it, vi } from "vitest";
 import { createAizen, type Aizen } from "../src/index.js";
 
 // Exercise the checkout before dist exists.
-vi.mock("aizen", () => import("../src/index.js"));
-vi.mock("aizen/express", () => import("../src/express.js"));
+vi.mock("@rizkyriann/aizen", () => import("../src/index.js"));
+vi.mock("@rizkyriann/aizen/express", () => import("../src/express.js"));
 // @ts-expect-error JS example
 import { registerRoutes, routes } from "../examples/fastify/routes.mjs";
 // @ts-expect-error JS example

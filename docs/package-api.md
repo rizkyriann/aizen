@@ -2,15 +2,15 @@
 
 [PRD](../PRD.md) · [Route ownership](compatibility-and-conflict-management.md) · [Synthetic fixtures](scenario-library.md)
 
-**Status:** local alpha. `aizen` is a package self-reference pending availability and publication review. Use the [local build](../README.md). All three exports are ESM. Express is an optional peer, required by the host application using the adapter.
+**Status:** alpha. `@rizkyriann/aizen` provides three ESM exports. Express 5 is an optional peer, required by the host application using the adapter. See [installation](../README.md#installation).
 
 ## Express integration
 
 Suppose an application uses `/api/v1` and its owner has verified that `/internal` is free of host handlers, fallback ownership, proxy rewrites and static assets. The example assumes `app`, `apiRouter` and `notFoundHandler` already exist. Existing global security controls stay in place.
 
 ```typescript
-import { createAizen } from "aizen";
-import { expressAdapter } from "aizen/express";
+import { createAizen } from "@rizkyriann/aizen";
+import { expressAdapter } from "@rizkyriann/aizen/express";
 
 const decoys = createAizen({
   enabled: process.env.AIZEN_ENABLED === "true",
@@ -171,7 +171,7 @@ Build and install the checkout locally in your host and copy the relevant exampl
 
 ```js
 import Fastify from "fastify";
-import { createAizen } from "aizen";
+import { createAizen } from "@rizkyriann/aizen";
 import { registerRoutes, routes } from "./routes.mjs";
 
 const app = Fastify();
@@ -189,6 +189,6 @@ For rollback, disable instances where accessible, remove dedicated routes from e
 
 ## Local events
 
-With Express, set `scenario: "orchid-services-v1", behavior: "adaptive"` and optionally `telemetry: { sink: jsonLogger(localStream) }` using `import { jsonLogger } from "aizen/telemetry"` and a host-owned local Node Writable. Alternatively provide a trusted nonblocking `(event, signal) => void | Promise<void>` that honors cancellation. No network transport is supplied. Keep streams local, restrict access and set retention limits.
+With Express, set `scenario: "orchid-services-v1", behavior: "adaptive"` and optionally `telemetry: { sink: jsonLogger(localStream) }` using `import { jsonLogger } from "@rizkyriann/aizen/telemetry"` and a host-owned local Node Writable. Alternatively provide a trusted nonblocking `(event, signal) => void | Promise<void>` that honors cancellation. No network transport is supplied. Keep streams local, restrict access and set retention limits.
 
 Each JSON line contains `service_visit`, Unix seconds, synthetic resource ID, mechanism, graph level, counts, labels and optionally a random session correlation ID independent of the cookie. No raw paths, headers, addresses, cookies, answers or bodies. See [policy](adaptive-policy.md). Delivery is deferred with one in flight, up to 128 pending events of 1 KiB each, backpressure handling and no retries. Overflow drops newest; inspect `status().telemetry.dropped` for losses including sink failures. Disable discards queued work and signals cancellation without closing the stream. Synchronous sink code can still stall the process.

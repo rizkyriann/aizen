@@ -8,28 +8,36 @@ const root = process.platform === "win32" ? join(tmpdir(), "opencode") : tmpdir(
 mkdirSync(root, { recursive: true });
 const sandbox = mkdtempSync(join(root, "aizen-pack-"));
 try {
+  // A publish dry run propagates to child processes. Only the local pack
+  // command needs to write an actual archive inside this temporary directory.
   const report = execFileSync(process.execPath, [
-    process.env.npm_execpath, "pack", "--json", "--ignore-scripts", "--pack-destination", sandbox
+    process.env.npm_execpath, "pack", "--dry-run=false", "--json", "--ignore-scripts", "--pack-destination", sandbox
   ], { encoding: "utf8" });
   const [artifact] = JSON.parse(report);
+  assert.equal(artifact.name, "@rizkyriann/aizen");
   assert.deepEqual(artifact.files.map(f => f.path).sort(), [
-    "README.md", "dist/express.d.ts", "dist/express.js", "dist/index.d.ts", "dist/index.js",
+    "LICENSE", "README.md", "dist/express.d.ts", "dist/express.js", "dist/index.d.ts", "dist/index.js",
     "dist/telemetry.d.ts", "dist/telemetry.js", "package.json"
   ]);
-  const target = join(sandbox, "node_modules", "aizen");
+  const target = join(sandbox, "node_modules", artifact.name);
   mkdirSync(target, { recursive: true });
-  execFileSync("tar", ["-xf", artifact.filename, "-C", "node_modules/aizen", "--strip-components=1"], { cwd: sandbox });
+  execFileSync("tar", ["-xf", artifact.filename, "-C", target, "--strip-components=1"], { cwd: sandbox });
+  const pkg = JSON.parse(readFileSync(join(target, "package.json"), "utf8"));
+  assert.equal(pkg.license, "MIT");
+  assert.ok(!pkg.private);
+  assert.equal(pkg.publishConfig.access, "public");
+  assert.equal(pkg.publishConfig.tag, "alpha");
   for (const { path } of artifact.files.filter(file => file.path.startsWith("dist/"))) {
     assert.doesNotMatch(readFileSync(join(target, path), "utf8"), /simulation\/|DecodingChallenge|attempt_limit/);
   }
   // Resolve the real exports in a clean consumer without Express installed.
   const verify = `
     import assert from "node:assert/strict";
-    import { createAizen } from "aizen";
-    import { expressAdapter } from "aizen/express";
-    import { jsonLogger } from "aizen/telemetry";
+    import { createAizen } from "@rizkyriann/aizen";
+    import { expressAdapter } from "@rizkyriann/aizen/express";
+    import { jsonLogger } from "@rizkyriann/aizen/telemetry";
     assert.equal(typeof jsonLogger, "function");
-    await assert.rejects(import("aizen/simulation"));
+    await assert.rejects(import("@rizkyriann/aizen/simulation"), {code:"ERR_PACKAGE_PATH_NOT_EXPORTED"});
     const instance = createAizen({
       enabled: true, routing: {mode:"namespace", namespace:"/internal", ownershipReviewed:true}
     });

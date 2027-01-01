@@ -1,6 +1,6 @@
 import express from "express";
-import { createAizen } from "aizen";
-import { expressAdapter } from "aizen/express";
+import { createAizen } from "@rizkyriann/aizen";
+import { expressAdapter } from "@rizkyriann/aizen/express";
 
 export function example(behavior = "linked", env = {}) {
   const app = express();

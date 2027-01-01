@@ -1,4 +1,4 @@
-import { createAizen } from "aizen";
+import { createAizen } from "@rizkyriann/aizen";
 
 // Copy to app/internal/route.js ONLY behind a raw-target ingress check.
 // Next and Request may already have removed dot segments or rewritten paths.
