@@ -112,6 +112,14 @@ directory with the cookie. Solving it or exhausting attempts ends the challenge.
 Ordinary links remain available. Plain HTTP and stateless visits omit the field.
 See the [protocol](https://github.com/rizkyriann/aizen/blob/HEAD/docs/package-api.md#public-decoding-challenge).
 
+## Offline shadow workspace
+
+Run `npm run bench:shadow` in the repository to check a fictional publishing
+workflow with independent main and shadow revision logs. Three fixed scripts
+exercise the [lab metrics](https://github.com/rizkyriann/aizen/blob/HEAD/docs/evaluation-protocol.md#offline-shadow-diagnostic).
+These outcomes are scripted. They do not measure protection against real agents.
+The lab has no HTTP routes and is excluded from the npm package.
+
 ## Verify
 
 ```sh

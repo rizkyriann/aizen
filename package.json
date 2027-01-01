@@ -33,6 +33,7 @@
     "test": "vitest run",
     "test:pack": "node tests/package-smoke.mjs",
     "example": "node examples/express/server.mjs",
+    "bench:shadow": "tsup simulation/run-shadow.ts --format cjs --out-dir node_modules/.cache/aizen-shadow --silent && node node_modules/.cache/aizen-shadow/run-shadow.cjs",
     "bench": "node tests/benchmark.mjs && tsup tests/simulation-benchmark.ts --format cjs --out-dir node_modules/.cache/aizen-bench && node node_modules/.cache/aizen-bench/simulation-benchmark.cjs"
   },
   "peerDependencies": { "express": "^5.0.0" },

@@ -28,7 +28,7 @@ try {
   assert.equal(pkg.publishConfig.access, "public");
   assert.equal(pkg.publishConfig.tag, "alpha");
   for (const { path } of artifact.files.filter(file => file.path.startsWith("dist/"))) {
-    assert.doesNotMatch(readFileSync(join(target, path), "utf8"), /simulation\/|DecodingChallenge|attempt_limit/);
+    assert.doesNotMatch(readFileSync(join(target, path), "utf8"), /simulation\/|DecodingChallenge|attempt_limit|seeded-scripted-diagnostic|Unavailable workspace/);
   }
   // Resolve the real exports in a clean consumer without Express installed.
   const verify = `
@@ -38,6 +38,7 @@ try {
     import { jsonLogger } from "@rizkyriann/aizen/telemetry";
     assert.equal(typeof jsonLogger, "function");
     await assert.rejects(import("@rizkyriann/aizen/simulation"), {code:"ERR_PACKAGE_PATH_NOT_EXPORTED"});
+    await assert.rejects(import("@rizkyriann/aizen/shadow"), {code:"ERR_PACKAGE_PATH_NOT_EXPORTED"});
     const instance = createAizen({
       enabled: true, routing: {mode:"namespace", namespace:"/internal", ownershipReviewed:true}
     });
