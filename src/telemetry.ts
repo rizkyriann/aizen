@@ -18,8 +18,8 @@ export interface SecurityEvent {
 /** Trusted local callbacks must be nonblocking and honor cancellation. */
 export type Sink = (event: Readonly<SecurityEvent>, signal: AbortSignal) => void | Promise<void>;
 
-// Node calls the write callback before emitting the error, potentially
-// after asynchronous _destroy. The write can outlive a cancelled delivery.
+// The write outlives cancelled delivery. Host destruction can emit an error
+// before the callback, while a failed write can emit one after async _destroy.
 function guardWriteError(stream: Writable) {
   function cleanup() {
     stream.off("error", cleanup);
@@ -27,6 +27,7 @@ function guardWriteError(stream: Writable) {
   }
   stream.once("error", cleanup);
   stream.once("close", cleanup);
+  return cleanup;
 }
 
 /** Write one JSON line to a host-owned local stream. */
@@ -53,19 +54,21 @@ export function jsonLogger(stream: Writable): Sink {
     stream.once("error", finish);
     stream.once("close", closed);
     signal.addEventListener("abort", cancel, { once: true });
+    const releaseGuard = guardWriteError(stream);
     try {
       ready = stream.write(line, (error) => {
         if (error) {
-          guardWriteError(stream);
           finish(error);
           return;
         }
+        if (!stream.destroyed) releaseGuard();
         written = true;
         if (ready) finish();
       });
       if (!ready && !signal.aborted) stream.once("drain", drain);
       else if (written) finish();
     } catch (error) {
+      if (!stream.destroyed) releaseGuard();
       finish(error);
     }
   });

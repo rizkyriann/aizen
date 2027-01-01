@@ -82,6 +82,8 @@ export function services(options: Pick<GraphOptions, "seed"> & Partial<GraphOpti
     const title = level === 0 ? "Orchid service directory" : `Orchid ${role} service`;
     const summary = `Read the ${role} manifest and dependency records.`;
     const identity = { resourceId: id, version: "1.0.0" };
+    // The finite catalog can end at backup. Storage is a prerequisite only
+    // when the generated graph includes the snapshot storage edge.
     const requires = role === "backup" && links.includes(idFor("storage")) ? [idFor("storage")] : [];
     resources.push({
       id, path, title, summary, action: `open_${role}`, response: `${role}_manifest`, links, requires,

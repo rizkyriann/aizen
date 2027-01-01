@@ -176,11 +176,32 @@ it("aborts a stalled stream and clears pending work without closing it", async (
   app.disable();
   expect(sink.mock.calls[0]![1].aborted).toBe(true);
   expect(stream.listenerCount("drain")).toBe(0);
-  expect(stream.listenerCount("error")).toBe(0);
+  expect(stream.listenerCount("error")).toBeGreaterThan(0);
   expect(stream.writable).toBe(true);
   finish();
   await turn();
+  expect(stream.listenerCount("error")).toBe(0);
+  expect(stream.listenerCount("close")).toBe(0);
   expect(sink).toHaveBeenCalledTimes(1);
+});
+
+it("contains destruction after disable even before the pending write callback", async () => {
+  let finish!: (error: Error) => void;
+  const stream = new Writable({ write(_, __, done) { finish = done; } });
+  const app = start(jsonLogger(stream));
+  app.dispatch(root);
+  await turn();
+  app.disable();
+  stream.destroy(Error("host destroyed stream"));
+  await turn();
+  expect(stream.closed).toBe(true);
+  expect(stream.listenerCount("error")).toBe(0);
+  expect(stream.listenerCount("close")).toBe(0);
+  finish(Error("late write failure"));
+  await turn();
+  expect(stream.listenerCount("error")).toBe(0);
+  expect(stream.listenerCount("close")).toBe(0);
+  expect(app.status().telemetry.dropped).toBe(0);
 });
 
 it.each([false, true])("handles errors after delayed destruction (cancel pending write: %s)", async cancel => {

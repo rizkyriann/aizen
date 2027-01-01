@@ -54,6 +54,12 @@ it("removes optional references from nested metadata and every rotation", () => 
   expect(JSON.stringify([...views.values()])).not.toContain(blocked.path);
 });
 
+it("keeps backup as a leaf when the depth limit omits its storage edge", () => {
+  const graph = services({ ...opts, depth: 1 });
+  const { views } = compileRegistry({ ...config, protectedPaths: ["/internal/storage-service"] }, graph);
+  expect(views.get("/internal/backup-service")?.service?.targets).toEqual([]);
+});
+
 it("withholds backup when required snapshot storage is protected", () => {
   const { views, issues } = compileRegistry({ ...config, protectedPaths: ["/internal/storage-service"] }, services(opts));
   expect(views.has("/internal/backup-service")).toBe(false);

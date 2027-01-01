@@ -30,7 +30,7 @@ const rejected = [
   { headers: { accept: "text/event-stream" } }
 ];
 
-function fastify(instance: Pick<Aizen, "dispatch">) {
+function fastify(instance: Pick<Aizen, "dispatch">, mounted = path) {
   const handlers = new Map();
   registerRoutes({
     get(url: string, options: object, fn: Function) {
@@ -45,21 +45,24 @@ function fastify(instance: Pick<Aizen, "dispatch">) {
       callNotFound: vi.fn(), code: vi.fn().mockReturnThis(),
       headers: vi.fn().mockReturnThis(), send: vi.fn()
     };
-    handlers.get(path)({ raw, originalUrl: url }, reply);
+    handlers.get(mounted)({ raw, originalUrl: url }, reply);
     return reply;
   };
 }
 
-it("checks the original Fastify target against the mounted route before dispatch", () => {
+it.each([path, "/internal/catalog-service"])("checks the original Fastify target mounted at %s before dispatch", mounted => {
   const dispatch = vi.fn();
-  const run = fastify({ dispatch });
-  for (const url of [...unsafe, "/internal/catalog-service"]) {
+  const run = fastify({ dispatch }, mounted);
+  const other = mounted === path ? "/internal/catalog-service" : path;
+  for (const url of [...unsafe, other]) {
     expect(run(url).callNotFound).toHaveBeenCalledOnce();
-    expect(run(url, { url: path }).callNotFound).toHaveBeenCalledOnce();
+    expect(run(url, { url: mounted }).callNotFound).toHaveBeenCalledOnce();
+    expect(run(mounted, { url }).callNotFound).toHaveBeenCalledOnce();
   }
-  for (const opts of rejected) expect(run(path, opts).callNotFound).toHaveBeenCalledOnce();
+  for (const opts of rejected) expect(run(mounted, opts).callNotFound).toHaveBeenCalledOnce();
   expect(dispatch).not.toHaveBeenCalled();
-  expect(run(path).callNotFound).toHaveBeenCalledOnce();
+  expect(run(mounted).callNotFound).toHaveBeenCalledOnce();
+  expect(dispatch).toHaveBeenCalledWith(mounted);
 });
 
 it("serves approved Fastify JSON and preserves denials", () => {
