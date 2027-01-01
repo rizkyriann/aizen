@@ -43,7 +43,23 @@ function verify(resources: readonly Resource[]) {
   return paths;
 }
 
-export function compileRegistry(config: Config, resources: readonly Resource[]) {
+function relocate(config: Config, catalog: readonly Resource[]) {
+  const { basePath, routeMap } = config;
+  if (!basePath) return catalog;
+  const sourcePaths = new Set(catalog.map(resource => resource.path));
+  for (const key of routeMap.keys()) requireValid(sourcePaths.has(key));
+  const destinations = new Set<string>();
+  return catalog.map(resource => {
+    requireValid(within(resource.path, "/internal"));
+    const path = routeMap.get(resource.path) ?? basePath + resource.path.slice("/internal".length);
+    requireValid(!destinations.has(path.toLowerCase()));
+    destinations.add(path.toLowerCase());
+    return { ...resource, path };
+  });
+}
+
+export function compileRegistry(config: Config, catalog: readonly Resource[]) {
+  const resources = relocate(config, catalog);
   const paths = verify(resources);
   const issues: Issue[] = [];
   const selected = new Map<string, Resource>();
@@ -54,7 +70,8 @@ export function compileRegistry(config: Config, resources: readonly Resource[]) 
   for (const resource of resources) {
     const approved = config.namespace ? within(resource.path, config.namespace) : config.paths.has(resource.path);
     if (!config.reviewed || !approved) continue;
-    if (config.protectedPaths.some(root => within(resource.path.toLowerCase(), root.toLowerCase()))) {
+    const folded = resource.path.toLowerCase();
+    if (config.hostPaths.has(folded) || config.protectedPaths.some(root => within(folded, root.toLowerCase()))) {
       issues.push({ reason: "host_owned", resource_id: resource.id });
       conflicts++;
     } else {
@@ -87,6 +104,7 @@ export function compileRegistry(config: Config, resources: readonly Resource[]) 
     });
     const data = service && {
       ...service,
+      api: { ...service.api, path },
       manifest: {
         ...service.manifest, dependencies,
         metadata: { reasons: Object.fromEntries(dependencies.map(key => [key, service.manifest.metadata.reasons[key]])) }
@@ -118,5 +136,9 @@ export function compileRegistry(config: Config, resources: readonly Resource[]) 
     }
     views.set(path, view);
   }
-  return { views, conflicts, issues, registered: resources.length };
+  const reasons = new Map(issues.map(issue => [issue.resource_id, issue.reason]));
+  const routes = resources.map(({ id, path }) => ({
+    path, state: reasons.get(id) ?? (selected.has(id) ? "active" : "withheld")
+  } as const));
+  return { views, conflicts, issues, routes, registered: resources.length };
 }

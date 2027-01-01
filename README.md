@@ -54,7 +54,14 @@ app.use(expressAdapter(decoys));
 // Keep the neutral unmatched-route fallback below it.
 ```
 
-The built-in manifest uses exact `/internal` paths. For partial ownership, reserve individual resources as shown in [the package API](docs/package-api.md). Declare exclusions yourself; AIZEN cannot inspect arbitrary application logic. Use separate instances for independent trusted scopes.
+The built-in manifest uses exact `/internal` paths. To move the Express demo, run
+`AIZEN_BASE_PATH=/sandbox npm run example -- adaptive` and open `/sandbox`.
+Use `AIZEN_ENABLED=false` to disable it. The demo passes environment values to
+the library; production applications must pass their own reviewed configuration.
+For [custom paths and conflict handling](docs/package-api.md#custom-paths) use
+`basePath` in place of `namespace`. For partial ownership, reserve individual
+resources. Declare exclusions yourself; AIZEN cannot inspect arbitrary application
+logic. Use separate instances for independent trusted scopes.
 
 - `decoys.status()` returns a local snapshot of activation, conflicts and aggregate session counts. Avoid exposing status publicly.
 - `decoys.disable()` stops new admissions and clears state. Drain in-flight requests before transferring ownership. Re-enabling requires a fresh instance.

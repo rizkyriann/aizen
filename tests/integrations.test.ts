@@ -13,6 +13,14 @@ import { GET } from "../examples/next/route.mjs";
 import { example } from "../examples/express/app.mjs";
 
 afterEach(() => vi.restoreAllMocks());
+it("accepts an environment-specific example prefix and respects host exclusions and shutdown", () => {
+  const env = { AIZEN_BASE_PATH: "/staging", AIZEN_ENABLED: "true" };
+  const { decoys } = example("adaptive", env);
+  expect(decoys.dispatch("/staging")?.body).toContain("/staging/backup-service");
+  expect(decoys.dispatch("/internal")).toBeUndefined();
+  expect(example("linked", { ...env, AIZEN_BASE_PATH: "/account" }).decoys.status().active).toBe(0);
+  expect(example("linked", { ...env, AIZEN_ENABLED: "false" }).decoys.status().active).toBe(0);
+});
 const path = "/internal";
 const origin = "http://localhost";
 const unsafe = [

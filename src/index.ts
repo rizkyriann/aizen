@@ -20,6 +20,7 @@ export interface AizenStatus {
   readonly active: number;
   readonly withheld: number;
   readonly conflicts: number;
+  readonly routes: readonly Readonly<{ path: string; state: Issue["reason"] | "active" | "withheld" | "disabled" }>[];
   readonly issues: readonly Readonly<Issue>[];
   readonly sessions: Readonly<{ current: number; expired: number; evicted: number }>;
   readonly telemetry: Readonly<{ dropped: number }>;
@@ -43,7 +44,7 @@ export function createAizen(options: AizenOptions = {}): Aizen {
     return {
       status: () => ({
         state: "disabled", mode: "explicit", manifest: "orchid-v1", behavior: "static",
-        registered: 0, active: 0, withheld: 0, conflicts: 0,
+        registered: 0, active: 0, withheld: 0, conflicts: 0, routes: [],
         issues: [{ reason: "invalid_config" }], sessions: { current: 0, expired: 0, evicted: 0 },
         telemetry: { dropped: 0 }
       }),
@@ -52,7 +53,7 @@ export function createAizen(options: AizenOptions = {}): Aizen {
     };
   }
 
-  const { views, registered, conflicts, issues } = registry;
+  const { views, registered, conflicts, issues, routes } = registry;
   const { mode, behavior, namespace } = config;
   const queue = config.sink && new EventQueue(config.sink);
   const store = new SessionStore(config.session, undefined, behavior, queue?.observe);
@@ -60,9 +61,10 @@ export function createAizen(options: AizenOptions = {}): Aizen {
   // Never broaden a cookie over a protected child or a disjoint set of paths.
   const { cookieName } = config.session;
   const cookiePath = namespace && cookieName &&
+    ![...config.hostPaths].some(path => within(path, namespace.toLowerCase())) &&
     !config.protectedPaths.some(path => within(path.toLowerCase(), namespace.toLowerCase()))
     ? namespace : undefined;
-  let state: AizenStatus["state"] = !config.enabled ? "disabled"
+  let state: AizenStatus["state"] = !config.enabled || (conflicts > 0 && config.onConflict === "disable") ? "disabled"
     : !config.reviewed ? "validation_only"
     : issues.length ? "degraded" : "active";
 
@@ -71,6 +73,9 @@ export function createAizen(options: AizenOptions = {}): Aizen {
       const active = state === "disabled" ? 0 : views.size;
       return {
         state, mode, manifest: config.scenario, behavior, registered, active,
+        routes: routes.map(route => ({
+          path: route.path, state: state === "disabled" && route.state === "active" ? "disabled" : route.state
+        })),
         withheld: registered - active, conflicts, issues: issues.map(issue => ({ ...issue })),
         sessions: store.status(), telemetry: { dropped: queue?.dropped ?? 0 }
       };

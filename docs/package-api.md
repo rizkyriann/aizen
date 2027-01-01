@@ -45,6 +45,46 @@ For individual reservations, replace the `routing` object with this example. Onl
 }
 ```
 
+## Custom paths
+
+Choose a dedicated prefix per deployment. For example, set `AIZEN_BASE_PATH=/sandbox`
+and `AIZEN_ENABLED=true` in the host environment. Check the final routes against
+the host router, static assets, redirects and proxy rewrites before approving them.
+
+```ts
+const basePath = process.env.AIZEN_BASE_PATH;
+if (!basePath) throw new Error("AIZEN_BASE_PATH is required");
+const decoys = createAizen({
+  enabled: process.env.AIZEN_ENABLED === "true",
+  behavior: "adaptive",
+  scenario: "orchid-services-v1",
+  routing: {
+    mode: "namespace", basePath,
+    ownershipReviewed: true, // only after reviewing this deployment
+    routeMap: { "/internal/backup-service": `${basePath}/snapshots` },
+    hostRoutes: ["/health", "/login"],
+    protectedPaths: ["/api", "/admin"],
+    onConflict: "skip"
+  }
+});
+console.table(decoys.status().routes); // local startup diagnostics only
+app.use(expressAdapter(decoys));
+```
+
+`basePath` replaces `/internal` in the chosen catalog. `routeMap` overrides individual
+original paths with absolute destinations inside that prefix. Links, API paths and
+secure cookie scope use the new locations. No old aliases or wildcard handlers
+are added. A typo, an absent source in the selected graph, an out-of-scope target,
+an overlong path or duplicate destinations (including case variants) disables the
+instance with `invalid_config`. Use `/internal` as `basePath` to rename only a child.
+
+Host exclusions compare final paths case-insensitively. Register literal paths
+in `hostRoutes`; for dynamic routes such as `/api/:id` protect the entire `/api`
+subtree with `protectedPaths`. Either exclusion inside the prefix suppresses
+session cookies. Detection only covers declarations. Keep host security and
+application handlers first. Inspect `status().routes` locally after startup and
+after changing a seed. Never expose it as a public diagnostics endpoint.
+
 ## Public surface
 
 | Operation | Alpha contract |
@@ -65,6 +105,10 @@ For initial simplicity there is no in-place re-enable or configuration mutation.
 | `routing.ownershipReviewed` | `false` | Required true for activation. Review the host, scope and proxy behavior outside the package. |
 | `routing.routes` | `[]` | Explicit mode only; exact GET/path pairs from the installed manifest. |
 | `routing.namespace` | Unset | Namespace mode only; one dedicated non-root prefix matched on a full segment boundary. No automatic remapping of fixture paths. |
+| `routing.basePath` | Unset | Namespace mode only, mutually exclusive with `namespace`. Relocate both the root and children. |
+| `routing.routeMap` | `{}` | Requires `basePath`. Map original paths to final paths, up to 128 entries. |
+| `routing.hostRoutes` | `[]` | Up to 128 exact host-owned paths, across all methods. |
+| `routing.onConflict` | `skip` | `skip` withholds conflicting routes and required dependents. `disable` stops the whole instance on a declared host conflict. |
 | `routing.protectedPaths` | `[]` | Exact static paths and their descendants excluded across all methods. No pattern syntax. Deny takes precedence. |
 | `scenario` | `orchid-v1` | Original five views or `orchid-services-v1`. Unknown IDs leave the instance inactive. |
 | `behavior` | `linked` | Original: `static` or `linked`. Services: `linked` or `adaptive`. |
@@ -95,6 +139,13 @@ For the enabled namespace example with all five installed resources available:
   "active": 5,
   "withheld": 0,
   "conflicts": 0,
+  "routes": [
+    {"path":"/internal","state":"active"},
+    {"path":"/internal/catalog","state":"active"},
+    {"path":"/internal/project","state":"active"},
+    {"path":"/internal/activity","state":"active"},
+    {"path":"/internal/review","state":"active"}
+  ],
   "issues": [],
   "sessions": {"current": 0, "expired": 0, "evicted": 0},
   "telemetry": {"dropped": 0}
