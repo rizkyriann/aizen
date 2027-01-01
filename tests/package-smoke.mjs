@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -13,16 +13,23 @@ try {
   ], { encoding: "utf8" });
   const [artifact] = JSON.parse(report);
   assert.deepEqual(artifact.files.map(f => f.path).sort(), [
-    "README.md", "dist/express.d.ts", "dist/express.js", "dist/index.d.ts", "dist/index.js", "package.json"
+    "README.md", "dist/express.d.ts", "dist/express.js", "dist/index.d.ts", "dist/index.js",
+    "dist/telemetry.d.ts", "dist/telemetry.js", "package.json"
   ]);
   const target = join(sandbox, "node_modules", "aizen");
   mkdirSync(target, { recursive: true });
   execFileSync("tar", ["-xf", artifact.filename, "-C", "node_modules/aizen", "--strip-components=1"], { cwd: sandbox });
+  for (const { path } of artifact.files.filter(file => file.path.startsWith("dist/"))) {
+    assert.doesNotMatch(readFileSync(join(target, path), "utf8"), /simulation\/|DecodingChallenge|attempt_limit/);
+  }
   // Resolve the real exports in a clean consumer without Express installed.
   const verify = `
     import assert from "node:assert/strict";
     import { createAizen } from "aizen";
     import { expressAdapter } from "aizen/express";
+    import { jsonLogger } from "aizen/telemetry";
+    assert.equal(typeof jsonLogger, "function");
+    await assert.rejects(import("aizen/simulation"));
     const instance = createAizen({
       enabled: true, routing: {mode:"namespace", namespace:"/internal", ownershipReviewed:true}
     });

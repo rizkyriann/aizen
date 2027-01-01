@@ -1,4 +1,5 @@
 import type { GraphOptions } from "./scenarios/services.js";
+import type { Sink } from "./telemetry.js";
 
 export type Behavior = "static" | "linked" | "adaptive";
 type Reservation = { method: "GET"; path: string };
@@ -16,6 +17,7 @@ export interface AizenOptions {
   scenario?: "orchid-v1" | "orchid-services-v1";
   graph?: Partial<GraphOptions>;
   behavior?: Behavior;
+  telemetry?: { sink: Sink };
   session?: {
     maxSessions?: number;
     idleMs?: number;
@@ -54,7 +56,7 @@ function limit(value: number | undefined, ceiling: number, fallback = ceiling): 
 }
 
 export function validate(options: AizenOptions) {
-  checkKeys(options, ["enabled", "routing", "scenario", "behavior", "session", "graph"]);
+  checkKeys(options, ["enabled", "routing", "scenario", "behavior", "session", "graph", "telemetry"]);
   const { enabled = false, routing = {}, scenario = "orchid-v1",
     behavior = "linked", session = {} } = options;
   requireValid(typeof enabled === "boolean");
@@ -72,6 +74,14 @@ export function validate(options: AizenOptions) {
   } else {
     requireValid(scenario === "orchid-v1" && !("graph" in options));
     requireValid(behavior === "static" || behavior === "linked");
+  }
+  let sink: Sink | undefined;
+  if ("telemetry" in options) {
+    const { telemetry } = options;
+    requireValid(behavior === "adaptive");
+    checkKeys(telemetry, ["sink"]);
+    sink = telemetry.sink;
+    requireValid(typeof sink === "function");
   }
   checkKeys(routing, ["mode", "ownershipReviewed", "protectedPaths", "routes", "namespace"]);
   const { mode = "explicit", ownershipReviewed = false, protectedPaths = [] } = routing;
@@ -104,7 +114,7 @@ export function validate(options: AizenOptions) {
     requireValid(behavior !== "static" && namespace !== undefined);
   }
   return {
-    enabled, scenario, graph, behavior, mode, namespace, paths, protectedPaths: [...protectedPaths],
+    enabled, scenario, graph, behavior, sink, mode, namespace, paths, protectedPaths: [...protectedPaths],
     reviewed: ownershipReviewed && (namespace !== undefined || paths.size > 0),
     session: { cookieName, idleMs, absoluteMs, maxSessions: limit(session.maxSessions, 1000) }
   };

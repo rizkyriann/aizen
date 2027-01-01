@@ -7,6 +7,7 @@ import { orchid } from "./scenarios/orchid.js";
 import { services, type GraphOptions } from "./scenarios/services.js";
 import { Admission, limited, type DispatchResult } from "./sessions/budget.js";
 import { SessionStore } from "./sessions/store.js";
+import { EventQueue } from "./telemetry/queue.js";
 
 export type { AizenOptions, Behavior, GraphOptions };
 
@@ -21,6 +22,7 @@ export interface AizenStatus {
   readonly conflicts: number;
   readonly issues: readonly Readonly<Issue>[];
   readonly sessions: Readonly<{ current: number; expired: number; evicted: number }>;
+  readonly telemetry: Readonly<{ dropped: number }>;
 }
 
 export interface Aizen {
@@ -42,7 +44,8 @@ export function createAizen(options: AizenOptions = {}): Aizen {
       status: () => ({
         state: "disabled", mode: "explicit", manifest: "orchid-v1", behavior: "static",
         registered: 0, active: 0, withheld: 0, conflicts: 0,
-        issues: [{ reason: "invalid_config" }], sessions: { current: 0, expired: 0, evicted: 0 }
+        issues: [{ reason: "invalid_config" }], sessions: { current: 0, expired: 0, evicted: 0 },
+        telemetry: { dropped: 0 }
       }),
       disable() {},
       dispatch: () => undefined
@@ -51,7 +54,8 @@ export function createAizen(options: AizenOptions = {}): Aizen {
 
   const { views, registered, conflicts, issues } = registry;
   const { mode, behavior, namespace } = config;
-  const store = new SessionStore(config.session, undefined, behavior);
+  const queue = config.sink && new EventQueue(config.sink);
+  const store = new SessionStore(config.session, undefined, behavior, queue?.observe);
   const admission = config.graph && new Admission();
   // Never broaden a cookie over a protected child or a disjoint set of paths.
   const { cookieName } = config.session;
@@ -68,13 +72,14 @@ export function createAizen(options: AizenOptions = {}): Aizen {
       return {
         state, mode, manifest: config.scenario, behavior, registered, active,
         withheld: registered - active, conflicts, issues: issues.map(issue => ({ ...issue })),
-        sessions: store.status()
+        sessions: store.status(), telemetry: { dropped: queue?.dropped ?? 0 }
       };
     },
     disable() {
       state = "disabled";
       views.clear();
       store.clear();
+      queue?.disable();
     },
     dispatch(path, readSecureCookie) {
       if (state !== "active" && state !== "degraded") return;
