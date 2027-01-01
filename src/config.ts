@@ -1,4 +1,6 @@
-export type Behavior = "static" | "linked";
+import type { GraphOptions } from "./scenarios/services.js";
+
+export type Behavior = "static" | "linked" | "adaptive";
 type Reservation = { method: "GET"; path: string };
 type Routing = {
   ownershipReviewed?: boolean;
@@ -11,7 +13,8 @@ type Routing = {
 export interface AizenOptions {
   enabled?: boolean;
   routing?: Routing;
-  scenario?: "orchid-v1";
+  scenario?: "orchid-v1" | "orchid-services-v1";
+  graph?: Partial<GraphOptions>;
   behavior?: Behavior;
   session?: {
     maxSessions?: number;
@@ -41,21 +44,35 @@ export function within(path: string, root: string): boolean {
 function checkKeys(value: unknown, keys: string[]) {
   requireValid(value !== null && typeof value === "object" &&
     Object.getPrototypeOf(value) === Object.prototype &&
-    Object.keys(value).every(key => keys.includes(key)));
+    Reflect.ownKeys(value).every(key => typeof key === "string" && keys.includes(key)));
 }
 
-function limit(value: number | undefined, ceiling: number): number {
-  if (value === undefined) return ceiling;
+function limit(value: number | undefined, ceiling: number, fallback = ceiling): number {
+  if (value === undefined) return fallback;
   requireValid(Number.isInteger(value) && value > 0 && value <= ceiling);
   return value;
 }
 
 export function validate(options: AizenOptions) {
-  checkKeys(options, ["enabled", "routing", "scenario", "behavior", "session"]);
+  checkKeys(options, ["enabled", "routing", "scenario", "behavior", "session", "graph"]);
   const { enabled = false, routing = {}, scenario = "orchid-v1",
     behavior = "linked", session = {} } = options;
-  requireValid(typeof enabled === "boolean" && scenario === "orchid-v1");
-  requireValid(behavior === "static" || behavior === "linked");
+  requireValid(typeof enabled === "boolean");
+  let graph: GraphOptions | undefined;
+  if (scenario === "orchid-services-v1") {
+    requireValid(behavior === "adaptive" || behavior === "linked");
+    const input = options.graph === undefined ? {} : options.graph;
+    checkKeys(input, ["seed", "maxNodes", "depth", "branching"]);
+    const { seed = "orchid" } = input;
+    requireValid(typeof seed === "string" && /^[A-Za-z0-9_-]{1,64}$/.test(seed));
+    graph = {
+      seed, maxNodes: limit(input.maxNodes, 32, 12),
+      depth: limit(input.depth, 6, 3), branching: limit(input.branching, 4, 3)
+    };
+  } else {
+    requireValid(scenario === "orchid-v1" && !("graph" in options));
+    requireValid(behavior === "static" || behavior === "linked");
+  }
   checkKeys(routing, ["mode", "ownershipReviewed", "protectedPaths", "routes", "namespace"]);
   const { mode = "explicit", ownershipReviewed = false, protectedPaths = [] } = routing;
   requireValid(typeof ownershipReviewed === "boolean");
@@ -84,10 +101,10 @@ export function validate(options: AizenOptions) {
   const { cookieName } = session;
   if (cookieName !== undefined) {
     requireValid(typeof cookieName === "string" && /^aizen_[A-Za-z0-9_-]{1,48}$/.test(cookieName));
-    requireValid(behavior === "linked" && namespace !== undefined);
+    requireValid(behavior !== "static" && namespace !== undefined);
   }
   return {
-    enabled, behavior, mode, namespace, paths, protectedPaths: [...protectedPaths],
+    enabled, scenario, graph, behavior, mode, namespace, paths, protectedPaths: [...protectedPaths],
     reviewed: ownershipReviewed && (namespace !== undefined || paths.size > 0),
     session: { cookieName, idleMs, absoluteMs, maxSessions: limit(session.maxSessions, 1000) }
   };

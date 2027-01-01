@@ -1,16 +1,19 @@
+import { performance } from "node:perf_hooks";
 import { validate, within } from "./config.js";
 import type { AizenOptions, Behavior, Config } from "./config.js";
 import { compileRegistry } from "./routing/registry.js";
 import type { Issue } from "./routing/registry.js";
 import { orchid } from "./scenarios/orchid.js";
+import { services, type GraphOptions } from "./scenarios/services.js";
+import { Admission, limited, type DispatchResult } from "./sessions/budget.js";
 import { SessionStore } from "./sessions/store.js";
 
-export type { AizenOptions, Behavior };
+export type { AizenOptions, Behavior, GraphOptions };
 
 export interface AizenStatus {
   readonly state: "disabled" | "validation_only" | "active" | "degraded";
   readonly mode: "explicit" | "namespace";
-  readonly manifest: "orchid-v1";
+  readonly manifest: Config["scenario"];
   readonly behavior: Behavior;
   readonly registered: number;
   readonly active: number;
@@ -25,7 +28,7 @@ export interface Aizen {
   disable(): void;
   /** Adapter boundary, after method, framing and host ownership checks. */
   dispatch(path: string, readSecureCookie?: (name: string) => string | undefined):
-    { body: string; cookie?: string } | undefined;
+    DispatchResult | undefined;
 }
 
 export function createAizen(options: AizenOptions = {}): Aizen {
@@ -33,7 +36,7 @@ export function createAizen(options: AizenOptions = {}): Aizen {
   let registry: ReturnType<typeof compileRegistry>;
   try {
     config = validate(options);
-    registry = compileRegistry(config, orchid);
+    registry = compileRegistry(config, config.graph ? services(config.graph) : orchid);
   } catch {
     return {
       status: () => ({
@@ -48,7 +51,8 @@ export function createAizen(options: AizenOptions = {}): Aizen {
 
   const { views, registered, conflicts, issues } = registry;
   const { mode, behavior, namespace } = config;
-  const store = new SessionStore(config.session);
+  const store = new SessionStore(config.session, undefined, behavior);
+  const admission = config.graph && new Admission();
   // Never broaden a cookie over a protected child or a disjoint set of paths.
   const { cookieName } = config.session;
   const cookiePath = namespace && cookieName &&
@@ -62,7 +66,7 @@ export function createAizen(options: AizenOptions = {}): Aizen {
     status() {
       const active = state === "disabled" ? 0 : views.size;
       return {
-        state, mode, manifest: "orchid-v1", behavior, registered, active,
+        state, mode, manifest: config.scenario, behavior, registered, active,
         withheld: registered - active, conflicts, issues: issues.map(issue => ({ ...issue })),
         sessions: store.status()
       };
@@ -76,15 +80,22 @@ export function createAizen(options: AizenOptions = {}): Aizen {
       if (state !== "active" && state !== "degraded") return;
       const view = views.get(path);
       if (!view) return;
+      const started = admission ? performance.now() : 0;
+      if (admission && !admission.admit(started)) return limited();
+      let cookie: string | undefined;
       if (cookiePath && cookieName && readSecureCookie) {
         try {
-          const cookie = readSecureCookie(cookieName);
-          if (!views.has(path)) return;
-          if (cookie !== undefined) return store.visit(view, cookie, cookiePath);
+          cookie = readSecureCookie(cookieName);
         } catch {
           // Continuity is optional; the approved response remains usable.
-          if (!views.has(path)) return;
         }
+        if (!views.has(path)) return;
+      }
+      try {
+        if (admission) return store.visit(view, cookie, cookiePath, started);
+        if (cookie !== undefined) return store.visit(view, cookie, cookiePath);
+      } catch {
+        if (admission) return { status: 503, body: '{"error":"unavailable"}' };
       }
       return { body: view.first };
     }

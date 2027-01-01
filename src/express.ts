@@ -51,7 +51,7 @@ export function expressAdapter(instance: Aizen): RequestHandler {
     }
     if (!response) return next();
     try {
-      res.statusCode = 200;
+      res.statusCode = response.status ?? 200;
       finish(res, response.body, response.cookie);
     } catch {
       if (res.writableEnded || res.destroyed) return;

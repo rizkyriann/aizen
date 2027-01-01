@@ -1,12 +1,16 @@
 import { randomBytes } from "node:crypto";
 import { performance } from "node:perf_hooks";
-import type { Config } from "../config.js";
+import type { Behavior, Config } from "../config.js";
+import { observe, type Observation, type Visit } from "../detection/behavior.js";
+import { limited, type DispatchResult } from "./budget.js";
 import type { View } from "../routing/registry.js";
 
 interface Session {
   created: number;
   last: number;
-  recent: { id: string; action: string; at: number }[];
+  recent: string[];
+  history: Visit[];
+  correlationId?: string;
 }
 
 // Return undefined for an absent cookie and null for an ambiguous cookie.
@@ -33,7 +37,9 @@ export class SessionStore {
 
   constructor(
     private readonly limits: Config["session"],
-    private readonly now: () => number = () => performance.now()
+    private readonly now: () => number = () => performance.now(),
+    private readonly behavior: Behavior = "linked",
+    private readonly onObservation?: (observation: Observation, resourceId: string, correlationId?: string) => void
   ) {}
 
   private remove(key: string) {
@@ -41,48 +47,87 @@ export class SessionStore {
     this.active.delete(key);
   }
 
-  private prune(time: number) {
+  private prune(time: number, remaining = this.limits.maxSessions) {
     for (const [key, state] of this.created) {
-      if (time - state.created < this.limits.absoluteMs) break;
+      if (!remaining || time - state.created < this.limits.absoluteMs) break;
       this.remove(key);
+      remaining--;
       this.expired++;
     }
     for (const [key, state] of this.active) {
-      if (time - state.last < this.limits.idleMs) break;
+      if (!remaining || time - state.last < this.limits.idleMs) break;
       this.remove(key);
+      remaining--;
       this.expired++;
     }
   }
 
-  visit(view: View, header: string, path: string): { body: string; cookie?: string } {
-    const { cookieName, absoluteMs, maxSessions } = this.limits;
-    if (!cookieName || absoluteMs < 1000) return { body: view.first };
-    const handle = readHandle(header, cookieName);
-    if (handle === null) return { body: view.first };
-    const time = this.now();
-    this.prune(time);
-    const state = handle && this.active.get(handle);
-    const key = state ? handle : randomBytes(24).toString("base64url");
-    const session: Session = state || { created: time, last: time, recent: [] };
-    const revisited = session.recent.some(entry => entry.id === view.id);
-    // Two bounded 64-byte ASCII codes and a timestamp per entry keep 16 entries below 8 KiB.
-    if (session.recent.length === 16) session.recent.shift();
-    session.recent.push({ id: view.id, action: view.action, at: time });
-    session.last = time;
+  visit(view: View, header?: string, path?: string, started = this.now()): DispatchResult {
+    const { cookieName, idleMs, absoluteMs, maxSessions } = this.limits;
+    const handle = cookieName && path && header !== undefined && absoluteMs >= 1000
+      ? readHandle(header, cookieName) : null;
+    const time = view.service ? this.now() : started;
+    const found = handle ? this.active.get(handle) : undefined;
+    const state = found && time - found.last < idleMs && time - found.created < absoluteMs
+      ? found : undefined;
+    const history = state?.history ?? [];
+    if (view.service && (history.at(-1)?.visits ?? 0) >= 64) return limited();
+
+    const session: Session = { created: state?.created ?? time, last: time, recent: [], history: [] };
+    let observation: Observation | undefined;
+    const result: DispatchResult = { body: view.first };
+    if (view.service) {
+      observation = observe(history, view, time);
+      session.history = [...history.slice(-15), observation.visit];
+      const visited = history.at(-1)?.visited ?? 0;
+      const revisited = Boolean(visited & (1 << view.service.index));
+      const rotation = this.behavior === "adaptive"
+        ? view.service.targets.findIndex(target => !(visited & (1 << target))) : 0;
+      result.body = view.service.variants[2 * Math.max(0, rotation) + Number(revisited)]!;
+    } else {
+      if (state?.recent.includes(view.id)) result.body = view.returning;
+      session.recent = [...(state?.recent.slice(-15) ?? []), view.id];
+    }
+    const key = handle === null ? undefined : state ? handle : randomBytes(24).toString("base64url");
+    if (key && observation && this.onObservation) {
+      session.correlationId = state?.correlationId ?? randomBytes(16).toString("hex");
+    }
+    if (key && !state) {
+      result.cookie = `${cookieName}=${key}; Path=${path}; Max-Age=${Math.floor(absoluteMs / 1000)}; Secure; HttpOnly; SameSite=Lax`;
+    }
+    if (view.service && this.now() - started >= 5) {
+      return { status: 503, body: '{"error":"unavailable"}' };
+    }
+    if (key) {
+      if (found && !state && handle) {
+        this.remove(handle);
+        this.expired++;
+      }
+      this.prune(time, view.service ? 8 : maxSessions);
+      this.commit(key, session, state);
+    }
+    if (observation && this.onObservation) {
+      try {
+        const visit = { ...observation.visit, targets: [...observation.visit.targets] };
+        this.onObservation({ ...observation, visit }, view.id, session.correlationId);
+      } catch {
+        // The internal observer cannot change the committed response.
+      }
+    }
+    return result;
+  }
+
+  private commit(key: string, session: Session, state?: Session) {
     if (!state) {
       const oldest = this.active.keys().next().value;
-      if (this.active.size >= maxSessions && oldest !== undefined) {
+      if (this.active.size >= this.limits.maxSessions && oldest !== undefined) {
         this.remove(oldest);
         this.evicted++;
       }
-      this.created.set(key, session);
     }
+    this.created.set(key, session);
     this.active.delete(key);
     this.active.set(key, session);
-    const body = revisited ? view.returning : view.first;
-    if (state) return { body };
-    const cookie = `${cookieName}=${key}; Path=${path}; Max-Age=${Math.floor(absoluteMs / 1000)}; Secure; HttpOnly; SameSite=Lax`;
-    return { body, cookie };
   }
 
   status() {
