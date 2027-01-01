@@ -10,9 +10,11 @@ export function example(behavior = "linked") {
   app.get("/account", (_req, res) => res.sendStatus(401));
 
   // This example has no host-owned routes, mounts or static assets below /internal.
+  const services = behavior === "service-linked" || behavior === "adaptive";
   const decoys = behavior === "baseline" ? undefined : createAizen({
+    ...(services && { scenario: "orchid-services-v1", graph: { seed: "orchid" } }),
     enabled: behavior !== "disabled",
-    behavior: behavior === "disabled" ? "linked" : behavior,
+    behavior: behavior === "disabled" || behavior === "service-linked" ? "linked" : behavior,
     routing: {
       mode: "namespace",
       namespace: "/internal",

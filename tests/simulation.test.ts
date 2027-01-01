@@ -31,6 +31,8 @@ it("separates replay data from handles and isolates foreign and stale submission
   expect(first.challenge).not.toHaveProperty("expectedResult");
   expect(first.challenge.id).not.toBe(other.challenge.id);
   expect({ ...first, challenge: { ...first.challenge, id: other.challenge.id } }).toEqual(other);
+  expect(d.submit(a, other.challenge.id, "S1")).toMatchObject({ stage: 1, attempts: 1 });
+  expect(d.current(b)).toEqual(other);
   const next = active(d.submit(a, first.challenge.id, "S1"));
   expect(next.related).toContain(next.resource.id);
   expect(d.submit(a, first.challenge.id, "S2")).toMatchObject({ stage: 2, attempts: 1 });

@@ -2,7 +2,7 @@
 
 [PRD](../PRD.md) · [Components](component-responsibilities.md) · [Routing contract](compatibility-and-conflict-management.md)
 
-**Status:** proposed standalone architecture. AIZEN runs in the host Node.js process. One package contains everything required to serve synthetic responses offline.
+**Status:** local alpha. AIZEN runs in the host Node.js process. One package contains everything required to serve synthetic responses offline.
 
 ## Deployment boundary
 
@@ -40,7 +40,9 @@ On route changes, disable affected instances before cutover and replace the regi
 
 The static prototype returns a fixed fixture. The linked MVP adds consistent navigation and an in-memory visit history. The optional adaptive experiment changes which approved variant is shown using a deterministic state machine. None of the modes generates routes, runs visitor input, inspects business data or identifies attackers.
 
-### A4. No persistent visitor history
+The service registry filters protected nodes and mandatory dependents before resolving links, manifest dependencies and nested reason keys. Startup prepares rotations and returning variants. A request reads a single view; the [policy](adaptive-policy.md) uses a visited bitset. The offline driver reuses the pure graph generator from the checkout, with independent state and no import from the HTTP layer into the driver or vice versa.
+
+### A4. No persistent visitor history by default
 
 Session state is process-local and disposable. Static mode requires no session. Linked and adaptive modes may use a decoy-only handle under the [session contract](session-state.md). Local diagnostics describe configuration, active counts and bounded capacity counters. No request stream is recorded or transmitted. A separate test harness determines trial outcomes.
 
@@ -48,7 +50,9 @@ Session state is process-local and disposable. Static mode requires no session. 
 
 `disable()` stops new admissions immediately and clears session state. Drain previously admitted work before changing ownership. The host can then remove the adapter and package without migrating tables, uninstalling agents or waiting for a remote acknowledgment.
 
-## Proposed operating limits
+When explicitly enabled, a per-instance queue defers delivery to a trusted local sink. See [privacy and shutdown](package-api.md). Hosts control stream storage and retention. Disable clears pending events and signals active work; it cannot undo delivery.
+
+## Operating limits
 
 These values are review inputs for the [benchmark](testing-strategy.md). They are not measured performance guarantees. Count every instance in the host's total memory budget.
 
@@ -60,10 +64,13 @@ These values are review inputs for the [benchmark](testing-strategy.md). They ar
 | Outgoing synthetic links | 8 per response | Reject excessive fan-out; remove unavailable optional links. |
 | Sessions | 1,000; 8 KiB encoded state each; 16 recent observations | Expire idle sessions, then evict least recently active. Fall back to a stateless view if allocation fails. |
 | Session lifetime | 15 minutes idle; 1 hour absolute | Start fresh when either threshold is reached. |
-| Adaptive rules | 64 rules; 8 observations per condition | Reject over-budget policies. At most one transition per request. |
+| Service graph | 32 nodes including root, depth 6, branching 4 | Reject excessive settings; leaves may end earlier. |
+| Service admission (linked and adaptive) | 100 matches per rolling second, 64 visits per tracked session | Fixed 429, no links, new cookies or events. Discarding cookies cannot reset instance admission. |
+| Service processing | 5 ms cooperative deadline | Fixed 503 on overrun before committing a visit. |
+| Adaptive events | 128 pending × 1 KiB, one in flight | Drop newest on overflow. |
 | Local diagnostics | One detail per resource, maximum 128, plus fixed counters | Coalesce repeated conditions. No per-request log buffer. |
 
-The first adapter accepts only reviewed, body-free GET interactions. It never installs a global body parser. Do not accept request bodies as scenario data. Declared sizes bound encoded data; JavaScript object overhead, garbage collection, CPU, resident memory and event-loop delay require measurement.
+The first adapter accepts only reviewed, body-free GET interactions. It never installs a global body parser. Do not accept request bodies as scenario data. Declared sizes bound encoded data; JavaScript object overhead, garbage collection, CPU, resident memory and event-loop delay require [measurement](benchmark-results.md). Cooperative deadlines cannot interrupt synchronous work or guarantee CPU or RSS isolation. Use external process or container limits where required.
 
 ## Failure behavior
 

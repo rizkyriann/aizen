@@ -2,7 +2,7 @@
 
 [PRD](../PRD.md) · [Route ownership](compatibility-and-conflict-management.md) · [Synthetic fixtures](scenario-library.md)
 
-**Status:** local alpha. `aizen` is a package self-reference pending availability and publication review. Use the [local build](../README.md). Both exports are ESM. Express is an optional peer, required by the host application using the adapter.
+**Status:** local alpha. `aizen` is a package self-reference pending availability and publication review. Use the [local build](../README.md). All three exports are ESM. Express is an optional peer, required by the host application using the adapter.
 
 ## Express integration
 
@@ -66,12 +66,14 @@ For initial simplicity there is no in-place re-enable or configuration mutation.
 | `routing.routes` | `[]` | Explicit mode only; exact GET/path pairs from the installed manifest. |
 | `routing.namespace` | Unset | Namespace mode only; one dedicated non-root prefix matched on a full segment boundary. No automatic remapping of fixture paths. |
 | `routing.protectedPaths` | `[]` | Exact static paths and their descendants excluded across all methods. No pattern syntax. Deny takes precedence. |
-| `scenario` | `orchid-v1` | Installed, reviewed synthetic manifest ID. Unknown IDs leave the instance inactive. |
-| `behavior` | `linked` for the MVP | `static` or `linked`. `adaptive` is reserved for an opt-in experimental build and must be rejected when unsupported. |
+| `scenario` | `orchid-v1` | Original five views or `orchid-services-v1`. Unknown IDs leave the instance inactive. |
+| `behavior` | `linked` | Original: `static` or `linked`. Services: `linked` or `adaptive`. |
+| `graph` | Services only | `seed` defaults to `orchid` (1–64 ASCII letters, digits, `_` or `-`). Positive integer `maxNodes`, `depth`, `branching` default to 12, 3, 3 with ceilings 32, 6, 4. |
+| `telemetry` | Off | Adaptive services only. Supply `{ sink }` for local delivery. |
 | `session.maxSessions` | `1000` | Positive integer, at most 1,000. |
 | `session.idleMs` | `900000` | Positive integer up to 15 minutes, at most `absoluteMs`. |
 | `session.absoluteMs` | `3600000` | Positive integer up to one hour. |
-| `session.cookieName` | Unset | Opt into linked session continuity only after reserving a unique cookie name matching `aizen_` plus 1–48 ASCII letters, digits, hyphens or underscores. Requires namespace mode. |
+| `session.cookieName` | Unset | Opt into linked or adaptive session continuity only after reserving a unique cookie name matching `aizen_` plus 1–48 ASCII letters, digits, hyphens or underscores. Requires namespace mode. |
 
 Without a cookie name, linked views retain their navigation and stay stateless. With a name, continuity requires a secure request, an exclusive namespace with no protected descendants, and an absolute lifetime of at least one second. Missing or unsafe context produces a stateless view. The adapter checks for an already staged host cookie with that name. The owner must still verify cookie ownership and configure trusted proxies correctly. Only `GET` is supported.
 
@@ -94,7 +96,8 @@ For the enabled namespace example with all five installed resources available:
   "withheld": 0,
   "conflicts": 0,
   "issues": [],
-  "sessions": {"current": 0, "expired": 0, "evicted": 0}
+  "sessions": {"current": 0, "expired": 0, "evicted": 0},
+  "telemetry": {"dropped": 0}
 }
 ```
 
@@ -108,3 +111,33 @@ For the enabled namespace example with all five installed resources available:
 | `degraded` | A conflict or unresolved dependency withdrew requested resources; the safe remainder may be empty. |
 
 Each issue contains a controlled reason and, when known, a synthetic resource ID. Diagnostic counters are aggregate and process-local. The host may inspect them without collecting visitor activity. No network interface is exposed. See the [conflict reason catalog](compatibility-and-conflict-management.md).
+
+## Framework examples
+
+Build and install the checkout locally in your host and copy the relevant example. Frameworks belong to the host. These examples use stateless explicit reservations and leave telemetry off. Keep the original target intact, reserve each literal path exclusively, and reject bodies, upgrades, overrides and ambiguous targets at ingress before any framework can rewrite or strip them. Use HTTP/1.1 for the Fastify example. Neither example provides a wildcard fallback or public simulation.
+
+**Fastify 5:** copy [routes.mjs](../examples/fastify/routes.mjs) alongside this module. Mount at the root without rewrites, prefixes or URL normalization. Keep host security hooks in place. Unmatched or disabled requests use Fastify's not-found handler; automatic HEAD exposure is disabled for these two GET routes.
+
+```js
+import Fastify from "fastify";
+import { createAizen } from "aizen";
+import { registerRoutes, routes } from "./routes.mjs";
+
+const app = Fastify();
+const instance = createAizen({
+  enabled: true, scenario: "orchid-services-v1", behavior: "linked",
+  routing: { mode: "explicit", routes, ownershipReviewed: true }
+});
+registerRoutes(app, instance);
+await app.listen({ host: "127.0.0.1", port: 3000 });
+```
+
+**Next.js App Router:** copy [route.mjs](../examples/next/route.mjs) to `app/internal/route.js` in a Node runtime project. Reserve only `/internal`; outgoing links are filtered. The dedicated handler returns 404 on a miss, including Next's implicit HEAD invocation. Other verbs remain framework-owned. **Before Next.js or any URL parser normalizes the target**, enforce literal case-sensitive `/internal` for this mount, ignoring only the query. Reject aliases including encoded characters, dot segments, repeated slashes, backslashes, trailing slashes and rewrites into this route. A `Request` can already contain a canonical URL for an ambiguous raw target. If original-target enforcement is unavailable, leave the example unmounted. Each worker or cold start has its own admission window; enforce shared quotas upstream.
+
+For rollback, disable instances where accessible, remove dedicated routes from every replica, drain admitted work and revalidate ownership before reuse. Rebuild/redeploy Next without the route. `disable()` alone does not unregister framework routes.
+
+## Local events
+
+With Express, set `scenario: "orchid-services-v1", behavior: "adaptive"` and optionally `telemetry: { sink: jsonLogger(localStream) }` using `import { jsonLogger } from "aizen/telemetry"` and a host-owned local Node Writable. Alternatively provide a trusted nonblocking `(event, signal) => void | Promise<void>` that honors cancellation. No network transport is supplied. Keep streams local, restrict access and set retention limits.
+
+Each JSON line contains `service_visit`, Unix seconds, synthetic resource ID, mechanism, graph level, counts, labels and optionally a random session correlation ID independent of the cookie. No raw paths, headers, addresses, cookies, answers or bodies. See [policy](adaptive-policy.md). Delivery is deferred with one in flight, up to 128 pending events of 1 KiB each, backpressure handling and no retries. Overflow drops newest; inspect `status().telemetry.dropped` for losses including sink failures. Disable discards queued work and signals cancellation without closing the stream. Synchronous sink code can still stall the process.

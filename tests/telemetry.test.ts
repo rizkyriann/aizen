@@ -137,6 +137,31 @@ it("cancels only the active callback and discards queued work", async () => {
   expect(signals.map(signal => signal.aborted)).toEqual([false, true]);
 });
 
+it("resumes queued local writes in order after drain", async () => {
+  let finish!: () => void;
+  const ids: string[] = [];
+  const stream = new Writable({
+    highWaterMark: 1,
+    write(chunk, _, done) {
+      ids.push(JSON.parse(chunk.toString()).resourceId);
+      finish = done;
+    }
+  });
+  const app = start(jsonLogger(stream));
+  app.dispatch(root);
+  app.dispatch("/internal/catalog-service");
+  await turn();
+  expect(ids).toEqual(["svc_directory"]);
+  expect(stream.listenerCount("drain")).toBe(1);
+  finish();
+  await turn();
+  expect(ids).toEqual(["svc_directory", "svc_catalog"]);
+  finish();
+  await turn();
+  expect(stream.listenerCount("drain")).toBe(0);
+  expect(app.status().telemetry.dropped).toBe(0);
+});
+
 it("aborts a stalled stream and clears pending work without closing it", async () => {
   let finish!: () => void;
   const stream = new Writable({ highWaterMark: 1, write(_, __, done) { finish = done; } });
