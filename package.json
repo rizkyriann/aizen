@@ -1,23 +1,40 @@
 {
-  "name": "aizen",
+  "name": "@rizkyriann/aizen",
   "version": "0.1.0-alpha.0",
-  "private": true,
-  "description": "Experimental local synthetic resources for owner-reserved Express routes",
+  "description": "Serve synthetic honeypot routes with bounded sessions and optional local telemetry in Node.js and Express.",
+  "author": "rizkyriann",
+  "license": "MIT",
+  "keywords": ["honeypot", "cybersecurity", "deception", "express", "middleware", "nodejs", "typescript"],
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/rizkyriann/aizen.git"
+  },
+  "homepage": "https://github.com/rizkyriann/aizen#readme",
+  "bugs": { "url": "https://github.com/rizkyriann/aizen/issues" },
+  "publishConfig": {
+    "access": "public",
+    "tag": "alpha",
+    "registry": "https://registry.npmjs.org/"
+  },
   "type": "module",
   "engines": { "node": ">=22.12.0" },
   "exports": {
     ".": { "types": "./dist/index.d.ts", "import": "./dist/index.js" },
-    "./express": { "types": "./dist/express.d.ts", "import": "./dist/express.js" }
+    "./express": { "types": "./dist/express.d.ts", "import": "./dist/express.js" },
+    "./telemetry": { "types": "./dist/telemetry.d.ts", "import": "./dist/telemetry.js" }
   },
   "files": ["dist"],
   "sideEffects": false,
   "scripts": {
-    "build": "tsup src/index.ts src/express.ts --format esm --dts --clean",
+    "prepublishOnly": "npm run typecheck && npm test && npm run build && npm run test:pack",
+    "release:check": "npm publish --dry-run --access public --tag alpha",
+    "build": "tsup src/index.ts src/express.ts src/telemetry.ts --format esm --dts --clean",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "test:pack": "node tests/package-smoke.mjs",
     "example": "node examples/express/server.mjs",
-    "bench": "node tests/benchmark.mjs"
+    "bench:shadow": "tsup simulation/run-shadow.ts --format cjs --out-dir node_modules/.cache/aizen-shadow --silent && node node_modules/.cache/aizen-shadow/run-shadow.cjs",
+    "bench": "node tests/benchmark.mjs && tsup tests/simulation-benchmark.ts --format cjs --out-dir node_modules/.cache/aizen-bench && node node_modules/.cache/aizen-bench/simulation-benchmark.cjs"
   },
   "peerDependencies": { "express": "^5.0.0" },
   "peerDependenciesMeta": { "express": { "optional": true } },

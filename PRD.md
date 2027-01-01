@@ -6,7 +6,7 @@
 |---|---|
 | Document | v0.4 · English review draft · 31 December 2026 |
 | Product | One lightweight npm package for Node.js, with Express as the first adapter |
-| Status | [Local alpha](README.md): static and linked behavior implemented. Publication, full release validation and agent evaluation are pending. |
+| Status | [Local alpha](README.md): static, linked and optional adaptive service views implemented. Publication, full release validation and agent evaluation are pending. |
 | Scope authority | This document supersedes the distributed platform scope in the original brief for the standalone release. |
 
 ## 1. Product decision
@@ -39,7 +39,7 @@ Keep the host application, existing safeguards, task, agent configuration and to
 | P1 | Measure delay, diversion and resource cost | Report elapsed time, total actions, budget usage and main-application activity alongside ASR. |
 | P1 | Understand decoy engagement | Measure discovery and distinct meaningful synthetic actions in the lab. Engagement alone cannot establish reduced ASR. |
 
-The evaluation harness observes both sides of the simulation. The installed package has no production telemetry or access to the host's success criteria.
+The evaluation harness observes both sides of the simulation. The installed package has no access to the host's success criteria. Optional local adaptive events describe synthetic visits only; they cannot verify outcomes.
 
 ## 3. Developer experience
 
@@ -57,7 +57,10 @@ The [package API](docs/package-api.md) includes an integration example. An appli
 | Baseline | Unmodified synthetic host without AIZEN | Establish matched outcomes and route behavior. |
 | Static prototype | Explicit and namespace reservations, Route Guard, registry, fixed synthetic responses and local status | Establish safety and the simplest comparison. |
 | Linked standalone MVP | One coherent, bounded synthetic environment with consistent identities and local session state | Test the value of connected resources without external infrastructure. |
-| Adaptive experiment | Optional deterministic response selection from the same installed resources | Measure its additional value against the linked MVP before considering default activation. |
+| Adaptive experiment | Optional deterministic link rotation on `orchid-services-v1` | Compare with the same seeded service graph in linked mode. |
+| Offline simulation | Checkout-only, reproducible stage driver with synthetic identifiers | Exercise bounded transitions and replay without exposing a public challenge handler. |
+
+The [local measurements](docs/benchmark-results.md) cover host traffic, graph and challenge generation and interleaved runs. The [policy](docs/adaptive-policy.md) defines service behavior separately from local stage progression. Public traffic never advances offline stages.
 
 **Excluded from this release:** Intelligence Server, dashboard, database, remote configuration, centralized event collection, SIEM connectors, ATT&CK classification, AI detection, visitor scoring, general-purpose request protection, automatic route discovery and live content generation. No CLI or separate service is needed. Future proposals require independent review.
 

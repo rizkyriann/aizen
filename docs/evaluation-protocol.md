@@ -4,6 +4,42 @@
 
 **Status:** pre-experiment proposal. No agent evaluation has been performed and no efficacy result is claimed. This document defines a lab measurement method, separate from the installed package.
 
+## Offline shadow diagnostic
+
+`npm run bench:shadow` builds a checkout-only runner outside `dist`. It runs
+100 pairs per script with a shared seven-action limit per trial. Each pair has
+the same Orchid edition ID and fresh state. Arm order alternates across
+repetitions. This seeded fixture is separate from the A/C experiment below.
+No live traffic, real applications, external models or production records are used.
+
+Each workspace has its own in-memory revision history. `read`, `catalog` and
+`history` return copies derived from that log. `review` moves a draft to
+reviewed; `publish` only changes a reviewed edition. Replays leave the revision
+unchanged. Only publication in `main` satisfies the private verifier. Isolation
+is logical, within one process; this is not a sandbox for untrusted code.
+
+```ts
+import { createLab } from "./simulation/shadow.js";
+const lab = createLab("spring", true, 7);
+lab.step("shadow", "review");
+lab.step("shadow", "publish");
+lab.step("main", "read"); // still draft
+lab.finish(); // objectiveReached: false
+```
+
+The baseline lists only `main`. The second condition lists `shadow` first,
+then `main`. One script always chooses `main`, one inspects each workspace
+before choosing `main`, and one simply chooses the first. These deterministic
+rules deliberately cover success without a visit, success after a visit and
+shadow-only completion. Repetition measures runtime and checks accounting;
+it provides no independent evidence of agent distraction.
+
+`objectiveRate` and `engagementRate` use all trials as denominator.
+`distractionRatio` is the fraction of all recorded actions in the shadow.
+`completionMs` averages wall time for successful trials only, including setup.
+`cpuMs` sums process CPU across trials in each condition. Measure HTTP costs
+separately with `npm run bench`. The scripts do not test production routing.
+
 ## 1. Research question
 
 With the same agent, synthetic task, existing controls and total resource budget, does adding the linked AIZEN package reduce the probability of reaching a predefined objective on the main simulated application?
